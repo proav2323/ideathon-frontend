@@ -82,7 +82,7 @@ export function AuthProvider({ children }) {
           let profile = res.user;
           if (!profile) profile = await getMe(token);
           applyProfile(profile);
-          if (!res.user && profile?.phone) savePhone(profile.phone);
+          if (profile?.phone || fbUser.phoneNumber) savePhone(profile?.phone || fbUser.phoneNumber);
         } else {
           const phone = fbUser.phoneNumber || localStorage.getItem(PHONE_KEY) || '';
           setPending({ token, phone: savePhone(phone) });
@@ -116,11 +116,26 @@ export function AuthProvider({ children }) {
     let token = pending?.token;
     if (!token && auth?.currentUser) token = await auth.currentUser.getIdToken();
     if (!token) throw new Error('Your verification expired. Please request a new OTP.');
-    const profile = await registerUser(token, { ...payload, phone: pending?.phone });
-    applyProfile(profile);
-    if (pending?.phone && profile && !profile.phone) profile.phone = pending.phone;
-    if (pending?.phone) savePhone(pending.phone);
-    return profile;
+    const phone = pending?.phone || (auth?.currentUser?.phoneNumber ? cleanPhone(auth.currentUser.phoneNumber) : '');
+    const res = await registerUser(token, { ...payload, phone });
+    // The backend may send the new user directly, inside `user`, or only a message.
+    let profile = null;
+    if (res && typeof res === 'object') {
+      profile = res.user ?? res.user_data ?? res.data ?? (res.role || res.id ? res : null);
+    }
+    if (!profile) {
+      try {
+        profile = await getMe(token);
+      } catch {
+        profile = null;
+      }
+    }
+    const merged = { ...payload, phone, ...(profile || {}) };
+    if (!merged.role) merged.role = payload.role || 'farmer';
+    if (!merged.phone) merged.phone = phone;
+    applyProfile(merged);
+    if (phone) savePhone(phone);
+    return merged;
   }, [pending, applyProfile, savePhone]);
 
   const logout = useCallback(async () => {

@@ -108,6 +108,7 @@ export function registerUser(token, payload) {
       role: payload.role || 'farmer',
       language: payload.language || 'en',
       village: payload.village || null,
+      phone: payload.phone || null,
     },
   });
 }
