@@ -33,11 +33,13 @@ Firebase console steps: create a Web app, enable **Authentication → Sign-in me
 
 1. `/login` – user enters a 10-digit mobile number. Firebase sends the OTP (invisible reCAPTCHA).
 2. User enters the 6-digit OTP. Firebase verifies it and gives an ID token.
-3. The ID token is sent to `POST /users/verify`.
-4. If the user exists, the backend returns the profile (or `GET /users/me` with `Authorization: Bearer <token>` is used). The app opens the role home: farmer → `/farmer`, buyer → `/buyer`, officer → `/officer`.
-5. If the user is new, `/register` collects name, role (farmer / buyer / officer), preferred language and village. The app calls `POST /users/signUp` with the token, then opens the role home.
+3. The ID token is sent to `POST /users/verify` (body `{ "token": "<id token>" }`). The backend checks it and returns the phone number.
+4. The token is also sent to `GET /users/me` with `Authorization: Bearer <token>`. If the user exists, the backend returns the profile and the app opens the role home: farmer → `/farmer`, buyer → `/buyer`, officer → `/officer`.
+5. If the user is new, `/register` collects name, preferred language and village. New accounts are always Farmer accounts. The app calls `POST /users/signUp` with the token, then opens the role home.
 
-The phone number is saved in `localStorage` (`cc_phone`). The language choice is saved in `cc_lang`. Firebase keeps the session; on reload the token is checked again.
+On every page load, Firebase Auth gives a fresh ID token. The app sends it to `POST /users/verify` to get the phone number, then to `GET /users/me` to get the user profile.
+
+The app does not save the phone number, the user id or the Firebase token in `localStorage`. They are held in memory only. Only the language choice is saved in `localStorage` (`cc_lang`). Firebase keeps the sign-in session itself.
 
 ## Pages
 

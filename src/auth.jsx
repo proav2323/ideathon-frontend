@@ -1,13 +1,12 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { auth, isFirebaseConfigured, onAuthStateChanged, signOut } from './firebase.js';
-import { getMe, registerUser, updateMe } from './api.js';
+import { getMe, registerUser, updateMe, verifyToken } from './api.js';
 import { stopSpeak } from './helpers.js';
 
 const AuthCtx = createContext(null);
 export const useAuth = () => useContext(AuthCtx);
 
 const LANG_KEY = 'cc_lang';
-const PHONE_KEY = 'cc_phone';
 
 function cleanPhone(raw) {
   const d = String(raw || '').replace(/\D/g, '');
@@ -36,6 +35,42 @@ function pickProfile(data) {
   return data.user ?? data.user_data ?? data.data ?? (data.role || data.id || data.phone ? data : null);
 }
 
+// Read the phone number from the POST /users/verify reply.
+function pickPhone(data) {
+  if (!data || typeof data !== 'object') return '';
+  const list = [
+    data.phone,
+    data.phone_number,
+    data.phoneNumber,
+    data.mobile,
+    data.mobile_number,
+    data.user?.phone,
+    data.user?.phone_number,
+    data.user_data?.phone,
+    data.data?.phone,
+    data.data?.phone_number,
+  ];
+  const hit = list.find((v) => typeof v === 'string' && v.trim());
+  return hit ? cleanPhone(hit) : '';
+}
+
+// Step 1: send the Firebase ID token to POST /users/verify and get the phone
+// number from the backend. The phone number stays in memory only.
+// A 4xx reply that is not a bad token gives no phone number.
+async function fetchVerifiedPhone(token) {
+  try {
+    return pickPhone(await verifyToken(token));
+  } catch (err) {
+    if (!err || err.name === 'TypeError') throw err;
+    if (err.status === 0 || (err.status >= 500 && err.status < 600)) throw err;
+    if (err.status === 401 && /invalid|expired/i.test(String(err.message || ''))) throw err;
+    if (err.status >= 400 && err.status < 500) return '';
+    throw err;
+  }
+}
+
+// Step 2: get the user profile with GET /users/me (the backend reads the phone
+// number from the verified token).
 // Check the user with GET /users/me.
 // Returns the profile if the phone has an account, or null if the backend says
 // the user does not exist. Network and server errors are thrown to the caller.
@@ -61,21 +96,19 @@ export function AuthProvider({ children }) {
   const [pending, setPending] = useState(null); // { token, phone } while a new user fills the profile
   const [lang, setLangState] = useState(() => localStorage.getItem(LANG_KEY) || 'en');
 
-  const savePhone = useCallback((phone) => {
-    const p = cleanPhone(phone);
-    if (p) {
-      localStorage.setItem(PHONE_KEY, p);
-      return p;
-    }
-    return '';
-  }, []);
-
   const applyProfile = useCallback((profile) => {
     setUser(profile);
     setPending(null);
-    if (profile?.phone) savePhone(profile.phone);
     if (!localStorage.getItem(LANG_KEY) && profile?.language) setLangState(profile.language);
-  }, [savePhone]);
+  }, []);
+
+  // Verify the token on the backend, then load the user profile.
+  // Nothing is saved in localStorage (no phone, no user id, no token).
+  const loadSession = useCallback(async (token, fallbackPhone = '') => {
+    const phone = (await fetchVerifiedPhone(token)) || cleanPhone(fallbackPhone);
+    const profile = await fetchProfile(token);
+    return { phone, profile };
+  }, []);
 
   const refreshUser = useCallback(async () => {
     if (!auth?.currentUser) return null;
@@ -100,15 +133,14 @@ export function AuthProvider({ children }) {
         return;
       }
       try {
+        // Get a fresh Firebase token on startup.
         const token = await fbUser.getIdToken();
-        const profile = await fetchProfile(token);
+        const { phone, profile } = await loadSession(token, fbUser.phoneNumber || '');
         if (!active) return;
         if (profile) {
-          applyProfile(profile);
-          savePhone(profile.phone || fbUser.phoneNumber || '');
+          applyProfile(profile.phone ? profile : { ...profile, phone });
         } else {
-          const phone = fbUser.phoneNumber || localStorage.getItem(PHONE_KEY) || '';
-          setPending({ token, phone: savePhone(phone) });
+          setPending({ token, phone });
         }
       } catch (err) {
         console.warn('Session check failed:', err.message);
@@ -117,28 +149,29 @@ export function AuthProvider({ children }) {
       }
     });
     return () => { active = false; off(); };
-  }, [applyProfile, savePhone]);
+  }, [applyProfile, loadSession]);
 
-  // Step 3 + 4: check the user with GET /users/me.
-  // An error from /users/me means the phone has no account yet.
-  const resolveToken = useCallback(async (idToken, phone) => {
-    const profile = await fetchProfile(idToken);
+  // After OTP: verify the token, read the phone number, then check /users/me.
+  // No profile yet means the phone has no account, so the user signs up.
+  const resolveToken = useCallback(async (idToken, fallbackPhone = '') => {
+    const { phone, profile } = await loadSession(idToken, fallbackPhone);
     if (profile) {
-      applyProfile(profile);
-      if (phone) savePhone(phone);
-      return { exists: true, user: profile };
+      const full = profile.phone ? profile : { ...profile, phone };
+      applyProfile(full);
+      return { exists: true, user: full };
     }
-    const p = savePhone(phone || '');
-    setPending({ token: idToken, phone: p });
+    setPending({ token: idToken, phone });
     return { exists: false, user: null };
-  }, [applyProfile, savePhone]);
+  }, [applyProfile, loadSession]);
 
   // Step 5b: create the user in the backend after the profile form.
   const completeRegistration = useCallback(async (payload) => {
     let token = pending?.token;
     if (!token && auth?.currentUser) token = await auth.currentUser.getIdToken();
     if (!token) throw new Error('Your verification expired. Please request a new OTP.');
-    const phone = pending?.phone || (auth?.currentUser?.phoneNumber ? cleanPhone(auth.currentUser.phoneNumber) : '');
+    const verified = pending?.phone || (await fetchVerifiedPhone(token)) ||
+      (auth?.currentUser?.phoneNumber ? cleanPhone(auth.currentUser.phoneNumber) : '');
+    const phone = verified;
     // New accounts always sign up as farmers. Buyers and officers are made by the district admin.
     const res = await registerUser(token, { ...payload, role: 'farmer', phone });
     // The backend may send the new user directly, inside `user`, or only a message.
@@ -157,9 +190,8 @@ export function AuthProvider({ children }) {
     if (!merged.role) merged.role = 'farmer';
     if (!merged.phone) merged.phone = phone;
     applyProfile(merged);
-    if (phone) savePhone(phone);
     return merged;
-  }, [pending, applyProfile, savePhone]);
+  }, [pending, applyProfile]);
 
   const logout = useCallback(async () => {
     stopSpeak();

@@ -69,6 +69,12 @@ export function mediaUrl(url) {
 
 /* ---------------- Users & auth ---------------- */
 
+// Send the Firebase ID token to the backend. The backend checks it and
+// returns the phone number of the Firebase user.
+export function verifyToken(token) {
+  return request('/users/verify', { method: 'POST', body: { token } });
+}
+
 export function registerUser(token, payload) {
   return request('/users/signUp', {
     method: 'POST',
