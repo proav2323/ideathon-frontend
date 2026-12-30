@@ -132,6 +132,9 @@ export default {
   nav_outbreak: "बीमारी नक्शा",
   nav_map: "नक्शा",
 
+  scan_farm_label: 'केहड़े खेत च स्कैन करना ऐ?', farm_required: 'पैह्ले खेत बनाओ। फिर उसी खेत च फसल स्कैन करो।',
+  add_farm_first: 'पैह्ला खेत जोड़ो', farm_scan_note: 'हर स्कैन चुणे खेत च सेव होंदा ऐ।',
+  farm_saved_scan: 'खेत सेव होया। हुण स्कैन करो।', scan_farm_eyebrow: 'स्कैन खेत',
   footer_tag: 'खतरा पैह्ले पछाणो। गुंडे गी चेताओ। अवशेष थमां कमाई करो।',
   footer_note: 'CropCycle AI - किसान, खरीददार ते खेतीबाड़ी अधिकारियां लेई।', print_footer: 'CropCycle AI थमां बण्या',
 };

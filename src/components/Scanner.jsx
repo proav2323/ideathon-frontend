@@ -7,7 +7,7 @@ import {
 } from './Diagnosis.jsx';
 import { useAuth } from '../auth.jsx';
 import { makeT } from '../i18n.js';
-import { CROPS, CROP_NAME, villageByName, DEFAULT_LOCATION } from '../data.js';
+import { CROPS, CROP_NAME, VILLAGES, villageByName, DEFAULT_LOCATION } from '../data.js';
 import {
   uploadDiagnosis, getDiagnosis, listDiagnoses, getMyFarms, addFarm, createResidue, mediaUrl,
 } from '../api.js';
@@ -33,6 +33,12 @@ export default function Scanner({ id, embedded = false }) {
   const [dxPreview, setDxPreview] = useState(location.state?.preview || null);
   const [history, setHistory] = useState([]);
   const [farms, setFarms] = useState([]);
+  const [farmId, setFarmId] = useState('');
+  const [showFarmForm, setShowFarmForm] = useState(false);
+  const [savingFarm, setSavingFarm] = useState(false);
+  const [farmForm, setFarmForm] = useState({
+    name: '', village: user?.village || '', crop_type: 'wheat', area: 1,
+  });
   const [busy, setBusy] = useState(false);
   const [loadingDx, setLoadingDx] = useState(false);
   const [error, setError] = useState('');
@@ -72,6 +78,7 @@ export default function Scanner({ id, embedded = false }) {
           if (match) setCrop(match.id);
         }
         if (d?.village) setVillage(d.village);
+        if (d?.farm_id) setFarmId(d.farm_id);
       })
       .catch((e) => on && setError(e.message || 'Could not load the scan.'))
       .finally(() => on && setLoadingDx(false));
@@ -95,7 +102,11 @@ export default function Scanner({ id, embedded = false }) {
       .then((res) => {
         if (!on || !res || ticket !== loadUserData.current) return;
         if (res[0].status === 'fulfilled' && Array.isArray(res[0].value)) setHistory(res[0].value);
-        if (res[1].status === 'fulfilled' && Array.isArray(res[1].value)) setFarms(res[1].value);
+        if (res[1].status === 'fulfilled' && Array.isArray(res[1].value)) {
+          const list = res[1].value;
+          setFarms(list);
+          setFarmId((cur) => (cur && list.some((f) => f.id === cur) ? cur : list[0]?.id || ''));
+        }
       });
     return () => { on = false; };
   }, [user, getToken]);
@@ -125,19 +136,51 @@ export default function Scanner({ id, embedded = false }) {
     }
   }
 
-  async function ensureFarm(token) {
-    if (farms[0]?.id) return farms[0].id;
-    const farm = await addFarm(token, {
-      name: `${village || 'My farm'} plot 1`,
-      village: village || null,
-      crop_type: crop === 'weed' ? 'maize' : crop,
-      area: 1,
-      latitude: coords.lat,
-      longitude: coords.lng,
-      crop_stage: 'vegetative',
-    });
-    if (farm?.id) setFarms([farm, ...farms]);
-    return farm?.id || null;
+  const selectedFarm = useMemo(() => farms.find((f) => f.id === farmId) || null, [farms, farmId]);
+
+  function pickFarm(id) {
+    setFarmId(id);
+    const farm = farms.find((f) => f.id === id);
+    if (!farm) return;
+    if (farm.village) setVillage(farm.village);
+    if (farm.crop_type && CROPS.some((c) => c.id === String(farm.crop_type).toLowerCase())) {
+      setCrop(String(farm.crop_type).toLowerCase());
+    }
+  }
+
+  async function submitFarm(e) {
+    e.preventDefault();
+    setError('');
+    setNotice('');
+    if (!user) return;
+    setSavingFarm(true);
+    try {
+      const token = await getToken();
+      const v = villageByName(farmForm.village) || coords;
+      const farm = await addFarm(token, {
+        name: (farmForm.name || '').trim() || `${farmForm.village || 'My farm'} plot`,
+        village: farmForm.village || null,
+        crop_type: farmForm.crop_type,
+        area: Number(farmForm.area) || 1,
+        latitude: v.lat,
+        longitude: v.lng,
+        crop_stage: 'vegetative',
+      });
+      if (farm?.id) {
+        setFarms((list) => [...list, farm]);
+        pickFarm(farm.id);
+        setFarmId(farm.id);
+        if (farm.village) setVillage(farm.village);
+        if (farm.crop_type) setCrop(String(farm.crop_type).toLowerCase());
+      }
+      setShowFarmForm(false);
+      setFarmForm({ name: '', village: user?.village || '', crop_type: 'wheat', area: 1 });
+      setNotice(t('farm_saved_scan'));
+    } catch (err) {
+      setError(err?.message || 'Could not save the farm.');
+    } finally {
+      setSavingFarm(false);
+    }
   }
 
   async function runScan() {
@@ -147,6 +190,12 @@ export default function Scanner({ id, embedded = false }) {
       navigate('/login', { state: { from: location.pathname + location.search } });
       return;
     }
+    const farm = selectedFarm || farms.find((f) => f.id === farmId) || null;
+    if (!farm) {
+      setError(t('farm_required'));
+      setShowFarmForm(true);
+      return;
+    }
     if (!file) {
       setError('Add a photo of the leaf or weed first.');
       return;
@@ -154,17 +203,9 @@ export default function Scanner({ id, embedded = false }) {
     setBusy(true);
     try {
       const token = await getToken();
-      let farmId = farms[0]?.id || null;
-      if (!farmId) {
-        try {
-          farmId = await ensureFarm(token);
-        } catch {
-          farmId = null;
-        }
-      }
       const res = await uploadDiagnosis(token, {
         file,
-        farm_id: farmId || undefined,
+        farm_id: farm.id,
         crop_type: crop || undefined,
         latitude: coords.lat,
         longitude: coords.lng,
@@ -195,13 +236,16 @@ export default function Scanner({ id, embedded = false }) {
     }
     if (!dx) return;
     setRouting(true);
+    const farm = selectedFarm || farms.find((f) => f.id === farmId) || null;
+    if (!farm) {
+      setError(t('farm_required'));
+      return;
+    }
     try {
       const token = await getToken();
-      const farmId = await ensureFarm(token);
-      if (!farmId) throw new Error('Could not create a farm. Add a farm in the Farmer Hub first.');
       const clean = dxClean(dx);
       const payload = {
-        farm_id: farmId,
+        farm_id: farm.id,
         diagnosis_id: dx.id || null,
         crop_type: dx.crop_type || crop || 'wheat',
         quantity_kg: Math.max(1, Number(qty) || 1) * 100,
@@ -259,6 +303,68 @@ export default function Scanner({ id, embedded = false }) {
   const { allowed, blocked } = dxOutlets(shown);
   const conf = Math.round((Number(shown.confidence) || 0) * 100);
   const locName = dx?.village || village || loc.name;
+  const farmName = farms.find((f) => f.id === (dx?.farm_id || farmId))?.name || '';
+
+  const farmPicker = user ? (
+    <div className="scan-farm">
+      <div className="scan-farm-head">
+        <label className="field-label" htmlFor="scan-farm">{t('scan_farm_label')}</label>
+        {farms.length ? (
+          <button type="button" className="scan-farm-add" onClick={() => setShowFarmForm((v) => !v)}>
+            <Icon name="plus" size={13} /> {t('add_farm')}
+          </button>
+        ) : null}
+      </div>
+      {farms.length ? (
+        <select id="scan-farm" className="input" value={farmId} onChange={(e) => pickFarm(e.target.value)}>
+          {farms.map((f) => (
+            <option key={f.id} value={f.id}>
+              {(f.name || f.village || 'Farm')} · {CROP_NAME(f.crop_type, lang)}{f.village ? ` · ${f.village}` : ''}
+            </option>
+          ))}
+        </select>
+      ) : (
+        <p className="scan-farm-note">{t('farm_required')}</p>
+      )}
+      {showFarmForm || !farms.length ? (
+        <form className="scan-farm-form" onSubmit={submitFarm}>
+          {!farms.length ? <div className="scan-farm-title">{t('add_farm_first')}</div> : null}
+          <div className="scan-farm-grid">
+            <div>
+              <label className="field-label" htmlFor="sf-name">{t('farm_name')}</label>
+              <input id="sf-name" className="input" value={farmForm.name} onChange={(e) => setFarmForm({ ...farmForm, name: e.target.value })} placeholder={t('farm_name')} />
+            </div>
+            <div>
+              <label className="field-label" htmlFor="sf-village">{t('village_label')}</label>
+              <select id="sf-village" className="input" value={farmForm.village} onChange={(e) => setFarmForm({ ...farmForm, village: e.target.value })}>
+                <option value="">—</option>
+                {VILLAGES.map((v) => <option key={v.id} value={v.name}>{v.name}</option>)}
+              </select>
+            </div>
+            <div>
+              <label className="field-label" htmlFor="sf-crop">{t('crop_type')}</label>
+              <select id="sf-crop" className="input" value={farmForm.crop_type} onChange={(e) => setFarmForm({ ...farmForm, crop_type: e.target.value })}>
+                {CROPS.map((c) => <option key={c.id} value={c.id}>{c.name[lang] || c.name.en}</option>)}
+              </select>
+            </div>
+            <div>
+              <label className="field-label" htmlFor="sf-area">{t('area')}</label>
+              <input id="sf-area" className="input" type="number" min="0.1" step="0.1" value={farmForm.area} onChange={(e) => setFarmForm({ ...farmForm, area: e.target.value })} />
+            </div>
+          </div>
+          <div className="scan-farm-actions">
+            <button type="submit" className="btn btn-amber btn-sm" disabled={savingFarm}>
+              <Icon name="leaf" size={14} /> {savingFarm ? t('saving') : t('create_farm')}
+            </button>
+            {farms.length ? (
+              <button type="button" className="btn btn-outline-dark btn-sm" onClick={() => setShowFarmForm(false)}>{t('cancel')}</button>
+            ) : null}
+          </div>
+        </form>
+      ) : null}
+      {farms.length ? <p className="scan-farm-note">{t('farm_scan_note')}</p> : null}
+    </div>
+  ) : null;
 
   const uploadStrip = (
     <div className="dx-upload-strip">
@@ -290,7 +396,7 @@ export default function Scanner({ id, embedded = false }) {
     <>
       <div className="scan-head">
         <div className="eyebrow eyebrow--light">
-          {locName} · {CROP_NAME(shown.crop_type || crop, lang)} · {t('scan_time_now')}
+          {locName}{farmName ? ` · ${farmName}` : ''} · {CROP_NAME(shown.crop_type || crop, lang)} · {t('scan_time_now')}
           {dx?.created_at ? ` · ${formatDateShort(dx.created_at, lang)}` : ''}
         </div>
         <h1 className="display display--md">{t('scan_title')}</h1>
@@ -387,7 +493,8 @@ export default function Scanner({ id, embedded = false }) {
             <section className="card card--cream scan-upload">
               <h2>{t('upload_title')}</h2>
               <p className="section-sub section-sub--dark" style={{ marginBottom: 10 }}>{t('upload_sub')}</p>
-              <div className="field-label" style={{ marginTop: 4 }}>{t('crop_q')}</div>
+              {farmPicker}
+              <div className="field-label" style={{ marginTop: 10 }}>{t('crop_q')}</div>
               <div className="chips">
                 {CROPS.map((c) => (
                   <button key={c.id} type="button" className={`chip-btn ${crop === c.id ? 'is-active' : ''}`} onClick={() => setCrop(c.id)}>
@@ -396,9 +503,12 @@ export default function Scanner({ id, embedded = false }) {
                 ))}
               </div>
               {preview ? (
-                <button type="button" className="btn btn-amber btn-block btn-lg" onClick={runScan} disabled={busy} style={{ marginTop: 14 }}>
+                <button type="button" className="btn btn-amber btn-block btn-lg" onClick={runScan} disabled={busy || (Boolean(user) && !farmId)} style={{ marginTop: 14 }}>
                   <Icon name="bolt" size={18} /> {busy ? t('analyzing') : user ? t('run_diagnosis') : t('scan_login_btn')}
                 </button>
+              ) : null}
+              {user && selectedFarm ? (
+                <p className="scan-farm-note">{t('scan_farm_eyebrow')}: <strong>{selectedFarm.name || selectedFarm.village || 'Farm'}</strong></p>
               ) : null}
               {!user ? <p className="source-note source-note--dark">{t('scan_login_note')}</p> : null}
               {history.length ? (

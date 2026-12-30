@@ -53,6 +53,7 @@
 .scan-preview-bar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 12px; }
 
 .scan-idle { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr); gap: 22px; align-items: start; }
+@media (max-width: 640px) { .scan-farm-grid { grid-template-columns: 1fr; } }
 .scan-idle .scan-visual { aspect-ratio: 4 / 3; }
 .scan-upload { padding: 24px; display: flex; flex-direction: column; gap: 4px; }
 .scan-upload h2 { font-family: var(--serif); font-size: 24px; margin: 0 0 4px; }
@@ -64,6 +65,18 @@
 .dz-empty { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; color: #d8dfd2; font-size: 11px; letter-spacing: 0.08em; font-weight: 600; background: #132019; }
 .dz-tag { position: absolute; z-index: 3; top: 10px; left: 10px; background: rgba(12, 18, 14, 0.85); color: #f3efe3; font-size: 11.5px; font-weight: 600; padding: 4px 9px; border-radius: 999px; display: inline-flex; gap: 5px; align-items: center; }
 .scan-upload .chips { margin: 4px 0 6px; }
+.scan-farm { background: #f5f0e4; border: 1px solid #e8e0cf; border-radius: 12px; padding: 12px 14px; margin-top: 6px; display: flex; flex-direction: column; gap: 6px; }
+.scan-farm-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.scan-farm-head .field-label { margin: 0; }
+.scan-farm-add { border: 0; background: transparent; color: #9a6515; font-weight: 700; font-size: 12.5px; display: inline-flex; align-items: center; gap: 4px; cursor: pointer; padding: 2px 4px; }
+.scan-farm-add:hover { text-decoration: underline; }
+.scan-farm .input { background: #fffdf7; }
+.scan-farm-note { margin: 0; font-size: 12.5px; line-height: 1.5; color: #5e6257; }
+.scan-farm-title { font-family: var(--serif); font-size: 18px; color: var(--ink); margin-bottom: 2px; }
+.scan-farm-form { border-top: 1px dashed #d9cfb9; padding-top: 10px; margin-top: 2px; display: flex; flex-direction: column; gap: 8px; }
+.scan-farm-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 10px; }
+.scan-farm-grid .field-label { margin: 0 0 3px; }
+.scan-farm-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .login-callout { margin-top: 14px; padding: 14px; border-radius: 12px; background: #ece6d7; border: 1px solid #ddd4bf; display: flex; flex-direction: column; gap: 10px; font-size: 13px; line-height: 1.5; color: #4c5349; }
 .login-callout p { margin: 0; }
 .side-stack { display: flex; flex-direction: column; gap: 16px; min-width: 0; }

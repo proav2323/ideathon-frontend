@@ -133,6 +133,9 @@ export default {
   nav_outbreak: "ਬਿਮਾਰੀ ਨਕਸ਼ਾ",
   nav_map: "ਨਕਸ਼ਾ",
 
+  scan_farm_label: 'ਕਿਹੜੇ ਖੇਤ ਵਿੱਚ ਸਕੈਨ ਕਰਨਾ ਹੈ?', farm_required: 'ਪਹਿਲਾਂ ਖੇਤ ਬਣਾਓ। ਫਿਰ ਉਸੇ ਖੇਤ ਵਿੱਚ ਫ਼ਸਲ ਸਕੈਨ ਕਰੋ।',
+  add_farm_first: 'ਪਹਿਲਾ ਖੇਤ ਜੋੜੋ', farm_scan_note: 'ਹਰ ਸਕੈਨ ਚੁਣੇ ਖੇਤ ਵਿੱਚ ਸੇਵ ਹੁੰਦਾ ਹੈ।',
+  farm_saved_scan: 'ਖੇਤ ਸੇਵ ਹੋਇਆ। ਹੁਣ ਸਕੈਨ ਕਰੋ।', scan_farm_eyebrow: 'ਸਕੈਨ ਖੇਤ',
   footer_tag: 'ਖ਼ਤਰਾ ਪਹਿਲਾਂ ਪਛਾਣੋ। ਗੁਆਂਢੀ ਨੂੰ ਚੇਤਾਓ। ਅਵਸ਼ੇਸ਼ ਤੋਂ ਕਮਾਈ ਕਰੋ।',
   footer_note: 'CropCycle AI - ਕਿਸਾਨ, ਖਰੀਦਦਾਰ ਅਤੇ ਖੇਤੀਬਾੜੀ ਅਧਿਕਾਰੀਆਂ ਲਈ।', print_footer: 'CropCycle AI ਤੋਂ ਬਣਿਆ',
 };

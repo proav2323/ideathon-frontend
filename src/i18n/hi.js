@@ -149,6 +149,9 @@ export default {
   nav_outbreak: "प्रकोप नक्शा",
   nav_map: "नक्शा",
 
+  scan_farm_label: 'किस खेत में स्कैन करना है?', farm_required: 'पहले खेत बनाएं। फिर उसी खेत में फसल स्कैन करें।',
+  add_farm_first: 'पहला खेत जोड़ें', farm_scan_note: 'हर स्कैन चुने खेत में सेव होता है।',
+  farm_saved_scan: 'खेत सेव हुआ। अब स्कैन करें।', scan_farm_eyebrow: 'स्कैन खेत',
   footer_tag: 'खतरा पहले पहचानें। पड़ोसी को चेताएं। अवशेष से कमाई करें।',
   footer_note: 'CropCycle AI - किसान, खरीदार और कृषि अधिकारियों के लिए।', print_footer: 'CropCycle AI से बना',
 };
