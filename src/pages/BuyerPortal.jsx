@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import Scene from '../components/Scene.jsx';
 import Icon from '../components/Icon.jsx';
 import BuyerMarket from '../components/BuyerMarket.jsx';
 import { useAuth } from '../auth.jsx';
@@ -161,8 +160,8 @@ export default function BuyerPortal() {
 
   return (
     <div className="page-scene page-scene--portal">
-      <Scene variant="valley" />
-      <div className="hero-shade" />
+      <div className="page-bg page-bg--market" />
+      <div className="page-bg-shade" />
       <div className="wrap page-inner portal-inner">
         {tab === 'market' && (
           <BuyerMarket onNeedProfile={() => goTab('profile')} onChanged={() => { if (tab === 'offers') loadRequests(); }} />

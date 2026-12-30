@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import Scene from '../components/Scene.jsx';
 import Icon from '../components/Icon.jsx';
 import Scanner from '../components/Scanner.jsx';
 import AdvisoryCard from '../components/Advisory.jsx';
@@ -9,7 +8,7 @@ import { makeT } from '../i18n.js';
 import { CROPS, CROP_NAME, VILLAGES, villageByName, DEFAULT_LOCATION, buyerTypeLabel } from '../data.js';
 import {
   getMyFarms, addFarm, listResidues, listDiagnoses, createResidue, matchBuyers,
-  getAdvisories, getTodayPrediction,
+  getAdvisories, getTodayPrediction, getClusters, getOutbreaks, normalizeClusters,
 } from '../api.js';
 import { inr, num, formatDate, formatDateShort, titleCase } from '../helpers.js';
 
@@ -38,6 +37,7 @@ export default function FarmerPortal() {
   const [residues, setResidues] = useState([]);
   const [diagnoses, setDiagnoses] = useState([]);
   const [advisories, setAdvisories] = useState([]);
+  const [clusters, setClusters] = useState([]);
   const [today, setToday] = useState(null);
   const [matches, setMatches] = useState({});
   const [busy, setBusy] = useState(false);
@@ -86,6 +86,10 @@ export default function FarmerPortal() {
     getTodayPrediction('wheat', loc.lat, loc.lng)
       .then((d) => on && setToday(d))
       .catch(() => {});
+    Promise.allSettled([getClusters({ days: 30 }), getOutbreaks({ days: 30 })]).then(([cl, ob]) => {
+      if (!on) return;
+      setClusters(normalizeClusters(cl.status === 'fulfilled' ? cl.value : null, ob.status === 'fulfilled' ? ob.value : null));
+    });
     return () => { on = false; };
   }, [loc]);
 
@@ -173,8 +177,8 @@ export default function FarmerPortal() {
 
   return (
     <div className="page-scene page-scene--portal">
-      <Scene variant="leaf" />
-      <div className="hero-shade" />
+      <div className="page-bg page-bg--wheat" />
+      <div className="page-bg-shade" />
       <div className="wrap page-inner portal-inner">
         {tab === 'scan' && (
           <>
@@ -427,12 +431,33 @@ export default function FarmerPortal() {
                 </div>
               </div>
             ) : null}
+            {clusters.length ? (
+              <div className="alert-list">
+                {clusters.map((c) => {
+                  const sev = String(c.severity || 'medium').toLowerCase();
+                  const pillCls = sev === 'high' ? 'pill--red' : sev === 'medium' ? 'pill--amber' : 'pill--green';
+                  const pillLabel = sev === 'high' ? 'High' : sev === 'medium' ? 'Medium' : 'Low';
+                  const status = sev === 'high' ? 'active' : sev === 'medium' ? 'monitoring' : 'resolved';
+                  return (
+                    <article key={c.id} className="alert-card">
+                      <div>
+                        <h3>{c.issue} · {CROP_NAME(c.crop_type || 'maize', lang)}</h3>
+                        <div className="alert-meta">{c.village} · Status: {status}</div>
+                        <p>Cluster spotted across {c.cases} plot{c.cases === 1 ? '' : 's'} near the village belt; field scouting and containment guidance advised.</p>
+                      </div>
+                      <span className={`pill ${pillCls}`}>{pillLabel}</span>
+                    </article>
+                  );
+                })}
+              </div>
+            ) : null}
+            <h2 className="portal-section-title">{t('official_advisories')}</h2>
             {advisories.length ? (
-              <div className="grid-3">
-                {advisories.map((a) => <AdvisoryCard key={a.id} adv={a} lang={lang} />)}
+              <div className="grid-2">
+                {advisories.map((a) => <AdvisoryCard key={a.id} adv={a} lang={lang} showVillage={false} />)}
               </div>
             ) : (
-              <div className="empty-box">{t('alerts_none')}</div>
+              <div className="empty-box empty-box--dark">{t('alerts_none')}</div>
             )}
           </>
         )}

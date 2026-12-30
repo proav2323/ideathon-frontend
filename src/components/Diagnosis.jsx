@@ -1,8 +1,9 @@
-import Scene from './Scene.jsx';
 import Icon from './Icon.jsx';
 import { mediaUrl, pickLang, toList } from '../api.js';
 import { titleCase, severityKey } from '../helpers.js';
 import { CROP_NAME } from '../data.js';
+
+export const SPECIMEN_IMG = '/img/specimen-maize-leaf.webp';
 
 // Shown to guests on the Home page when no account scan exists yet.
 export const SAMPLE_DX = {
@@ -22,14 +23,13 @@ export const SAMPLE_DX = {
   },
   treatment_steps: {
     en: [
-      'Remove and destroy badly damaged plants away from the field.',
-      'Spray neem oil or emamectin benzoate on the leaf whorls in the evening.',
-      'Check the field every 3 days. Look under the leaves for egg masses.',
-      'Do not feed the damaged residue to cattle. Route it to compost or biogas.',
+      'Isolate affected whorl rows. Hand-crush visible larvae and mark infected plants with a cloth flag.',
+      'Apply Neem Oil or Emamectin. Spray 5 ml neem oil per liter directly into leaf whorls before 9 AM.',
+      'Do not feed stover to livestock. Post-spray residue is unsafe for cattle fodder; route to biogas below.',
     ],
   },
   residue_advice: {
-    en: 'Damaged maize residue is marked contaminated. Keep it away from cattle feed. Send it only to a compost unit or biogas plant.',
+    en: 'This crop residue cannot be sold for cattle feed due to Fall Armyworm infestation and pesticide treatment.',
   },
 };
 
@@ -58,64 +58,55 @@ export function dxOutlets(dx) {
   return { allowed, blocked };
 }
 
+// The photo with the detection badge and bounding box.
 export function DxVisual({ dx, preview, t, lang }) {
-  const img = preview || (dx?.image_url ? mediaUrl(dx.image_url) : '');
   const clean = dxClean(dx);
+  const img = preview || (dx?.image_url ? mediaUrl(dx.image_url) : SPECIMEN_IMG);
   const conf = Math.round((Number(dx?.confidence) || 0) * 100);
-  const badge = dx?.is_invasive ? t('invasive_alert') : clean ? t('healthy_crop') : t('disease_detected');
+  const badge = dx?.is_invasive ? t('pest_alert') : clean ? t('healthy_crop') : t('disease_detected');
   return (
     <div className="dx-visual">
-      {img ? (
-        <img src={img} alt={dx?.issue_name || 'Crop scan'} className="dx-img" />
-      ) : (
-        <Scene variant="leaf" className="scene--inside" />
-      )}
-      <span className={`dx-badge ${dx?.is_invasive ? 'is-red' : clean ? 'is-ok' : 'is-red'}`}>
-        <Icon name={dx?.is_invasive ? 'alert' : clean ? 'check' : 'alert'} size={15} /> {badge}
+      <img src={img} alt={dx?.issue_name || 'Crop scan'} className="dx-img" />
+      <span className={`dx-badge ${clean ? 'is-ok' : 'is-red'}`}>
+        <Icon name={clean ? 'check' : 'alert'} size={15} /> {badge}
       </span>
-      <div className={`dx-box ${clean ? 'is-ok' : ''}`}>
-        <div className="dx-box-title">
-          {dx?.issue_name || '—'} · {conf}% {t('confidence')}
+      {!clean && (
+        <div className="dx-box">
+          <span className="dx-box-label">
+            {dx?.issue_name || 'Issue'} · {conf}% {t('confidence')}
+          </span>
         </div>
-        <div className="dx-box-sub">
-          <span className="dx-box-pill">{t('severity')}: {titleCase(dx?.severity || 'low')}</span>
-          <span className="dx-box-crop">{CROP_NAME(dx?.crop_type, lang)}</span>
-        </div>
-      </div>
+      )}
     </div>
   );
 }
 
-export function ResidueFate({ dx, t }) {
+export function ResidueFate({ dx, t, children }) {
   const clean = dxClean(dx);
   const { allowed, blocked } = dxOutlets(dx);
+  const note = dxResidueAdvice(dx, t?.lang || 'en') || (clean ? t('residue_clean_note') : t('residue_contaminated_note'));
   return (
-    <div className={`fate-card ${clean ? 'is-clean' : 'is-danger'}`}>
+    <div className={`fate-card ${clean ? 'is-clean' : ''}`}>
       <div className="fate-head">
-        <span className={`pill ${clean ? 'pill--green' : 'pill--red'}`}>
-          {clean ? t('residue_clean') : t('residue_contaminated')}
-        </span>
-        <span className="fate-sev">{t('severity')}: {titleCase(dx?.severity || 'low')}</span>
+        <Icon name={clean ? 'check' : 'alert'} size={20} />
+        {t('residue_fate_tag')}: {clean ? t('residue_clean') : t('residue_contaminated')}
       </div>
-      <p className="fate-note">{clean ? t('residue_clean_note') : t('residue_contaminated_note')}</p>
+      <p className="fate-note">{note}</p>
       <div className="fate-outlets">
         <div>
           <div className="mini-label ok">{t('allowed_outlets')}</div>
           <div className="chips">
-            {allowed.map((o) => (
-              <span key={o} className="chip chip--ok">{o}</span>
-            ))}
+            {allowed.map((o) => <span key={o} className="chip chip--ok">{o}</span>)}
           </div>
         </div>
         <div>
           <div className="mini-label bad">{t('blocked_outlets')}</div>
           <div className="chips">
-            {blocked.map((o) => (
-              <span key={o} className="chip chip--bad">{o}</span>
-            ))}
+            {blocked.map((o) => <span key={o} className="chip chip--bad">{o}</span>)}
           </div>
         </div>
       </div>
+      {children}
     </div>
   );
 }
@@ -123,3 +114,5 @@ export function ResidueFate({ dx, t }) {
 export function severityClass(s) {
   return `sev-${severityKey(s)}`;
 }
+
+export { CROP_NAME };

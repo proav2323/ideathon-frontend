@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
-import Scene from '../components/Scene.jsx';
 import Icon from '../components/Icon.jsx';
 import { useAuth, roleHome } from '../auth.jsx';
 import { makeT } from '../i18n.js';
@@ -131,7 +130,6 @@ export default function Login() {
 
   return (
     <div className="auth-page">
-      <Scene variant="field" />
       <header className="auth-top">
         <Link to="/" className="brand brand-name">CropCycle AI</Link>
         <span className="auth-status">
@@ -166,7 +164,7 @@ export default function Login() {
             {error && <div className="form-error"><Icon name="alert" size={15} /> {error}</div>}
 
             <button type="submit" className="btn btn-amber btn-block btn-lg" disabled={busy || !configured}>
-              <Icon name="phone" size={18} /> {busy ? t('sending_otp') : t('send_otp')}
+              <Icon name="message" size={18} /> {busy ? t('sending_otp') : t('send_otp')}
             </button>
 
             {!configured ? (
@@ -179,7 +177,7 @@ export default function Login() {
               </div>
             )}
             {pending && (
-              <button type="button" className="link-btn" onClick={() => navigate('/register')}>
+              <button type="button" className="link-btn center" onClick={() => navigate('/register')}>
                 {t('register_title')} →
               </button>
             )}
@@ -190,7 +188,7 @@ export default function Login() {
             <h1 className="auth-title">{t('otp_title')}</h1>
             <p className="auth-sub">{t('otp_sub')} <strong>+91 {phone.replace(/\D/g, '')}</strong></p>
 
-            <label className="field-label" htmlFor="otp">{t('otp_title')}</label>
+            <label className="field-label" htmlFor="otp">6-digit code</label>
             <input
               id="otp"
               className="input otp-input"

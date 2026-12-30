@@ -4,10 +4,16 @@ import { useAuth } from '../auth.jsx';
 import { makeT } from '../i18n.js';
 import { CROPS, CROP_NAME } from '../data.js';
 import { listResidues, listBuyers, requestPickup, haversineKm } from '../api.js';
-import { inr, num, formatDate, titleCase } from '../helpers.js';
+import { num, formatDate, titleCase } from '../helpers.js';
 
 export function isCleanStatus(s) {
   return String(s || '').toLowerCase().includes('clean');
+}
+
+function isoDate(offsetDays = 0) {
+  const d = new Date();
+  d.setDate(d.getDate() + offsetDays);
+  return d.toISOString().slice(0, 10);
 }
 
 export default function BuyerMarket({ onNeedProfile, onChanged }) {
@@ -91,7 +97,14 @@ export default function BuyerMarket({ onNeedProfile, onChanged }) {
       onNeedProfile?.();
       return;
     }
-    setPitch({ residue: r, price: String(r.estimated_price_per_kg ?? myBuyer.price_per_kg ?? 1), notes: '' });
+    const qtyQt = Math.max(1, Math.round((Number(r.quantity_kg) || 0) / 100));
+    setPitch({
+      residue: r,
+      price: String(Math.round((Number(r.estimated_price_per_kg ?? myBuyer.price_per_kg ?? 1) || 1) * 100)),
+      qty: String(qtyQt),
+      date: isoDate(3),
+      notes: '',
+    });
   }
 
   async function sendOffer(e) {
@@ -100,10 +113,11 @@ export default function BuyerMarket({ onNeedProfile, onChanged }) {
     setBusy(true);
     setError('');
     try {
+      const priceQtl = Number(pitch.price) || 0;
       await requestPickup(pitch.residue.id, {
         buyer_id: myBuyer.id,
-        offered_price_per_kg: Number(pitch.price) || 0,
-        notes: pitch.notes || null,
+        offered_price_per_kg: Math.round((priceQtl / 100) * 100) / 100,
+        notes: [pitch.notes, pitch.date ? `Pickup: ${pitch.date}` : '', pitch.qty ? `Qty: ${pitch.qty} qtl` : ''].filter(Boolean).join(' · ') || null,
       });
       setPitch(null);
       setNotice(t('offer_sent'));
@@ -126,10 +140,8 @@ export default function BuyerMarket({ onNeedProfile, onChanged }) {
 
       {user && buyerChecked && !myBuyer && (
         <div className="callout callout--amber">
-          <div>
-            <strong>{t('buyer_profile_needed')}</strong>
-          </div>
-          <button type="button" className="btn btn-dark btn-sm" onClick={() => onNeedProfile?.()}>
+          <div><strong>{t('buyer_profile_needed')}</strong></div>
+          <button type="button" className="btn btn-amber btn-sm" onClick={() => onNeedProfile?.()}>
             <Icon name="user" size={15} /> {t('complete_profile')}
           </button>
         </div>
@@ -137,7 +149,7 @@ export default function BuyerMarket({ onNeedProfile, onChanged }) {
 
       <form className="filter-bar card card--cream" onSubmit={(e) => e.preventDefault()}>
         <div>
-          <label className="field-label" htmlFor="bm-crop">{t('nav_market')} · {t('crop_type')}</label>
+          <label className="field-label" htmlFor="bm-crop">{t('crop_type')}</label>
           <select id="bm-crop" className="input" value={filters.crop} onChange={(e) => setFilters({ ...filters, crop: e.target.value })}>
             <option value="">{t('all_crops')}</option>
             {cropOptions.map((c) => <option key={c} value={c}>{CROP_NAME(c, lang)}</option>)}
@@ -171,7 +183,7 @@ export default function BuyerMarket({ onNeedProfile, onChanged }) {
       {error && !pitch && <div className="form-error form-error--wide"><Icon name="alert" size={15} /> {error}</div>}
 
       {loading ? (
-        <div className="empty-box"><span className="spinner" /> {t('loading')}</div>
+        <div className="empty-box empty-box--dark"><span className="spinner" /> {t('loading')}</div>
       ) : items.length ? (
         <div className="residue-grid">
           {items.map((r) => {
@@ -184,7 +196,7 @@ export default function BuyerMarket({ onNeedProfile, onChanged }) {
                   <span className={`pill ${clean ? 'pill--green' : 'pill--red'}`}>{clean ? t('clean') : t('contaminated')}</span>
                 </div>
                 <div className="residue-sub">
-                  {r.village || '—'}{r.dist != null ? ` · ${num(r.dist, 1)} km` : ''}
+                  {r.village || '—'}{r.dist != null ? ` · ${num(r.dist, 1)} km` : ''}{r.created_at ? ` · ${formatDate(r.created_at, lang)}` : ''}
                 </div>
                 <div className="residue-stats">
                   <div>
@@ -192,7 +204,7 @@ export default function BuyerMarket({ onNeedProfile, onChanged }) {
                     <strong>{num(qtl, 1)} qt</strong>
                   </div>
                   <div>
-                    <span className="mini-label">{('available')}</span>
+                    <span className="mini-label">Available</span>
                     <strong>{formatDate(r.availability_date, lang)}</strong>
                   </div>
                 </div>
@@ -209,33 +221,36 @@ export default function BuyerMarket({ onNeedProfile, onChanged }) {
           })}
         </div>
       ) : (
-        <div className="empty-box">{t('no_residues')}</div>
+        <div className="empty-box empty-box--dark">{t('no_residues')}</div>
       )}
 
       {pitch && (
         <div className="modal-backdrop" onClick={() => !busy && setPitch(null)}>
-          <form className="modal card card--cream" onClick={(e) => e.stopPropagation()} onSubmit={sendOffer}>
+          <form className="modal" onClick={(e) => e.stopPropagation()} onSubmit={sendOffer}>
             <div className="modal-head">
-              <h3 className="h3">{t('pitch_title')}</h3>
-              <button type="button" className="icon-btn" onClick={() => setPitch(null)} aria-label={t('close')}>
-                <Icon name="close" size={18} />
-              </button>
+              <h3 className="h3">Pitch a Price · {CROP_NAME(pitch.residue.crop_type, lang)}</h3>
             </div>
             <p className="modal-sub">
-              {CROP_NAME(pitch.residue.crop_type, lang)} · {num((Number(pitch.residue.quantity_kg) || 0) / 100, 1)} qt
-              {pitch.residue.village ? ` · ${pitch.residue.village}` : ''}
-              {pitch.residue.estimated_price_per_kg != null ? ` · ${inr(pitch.residue.estimated_price_per_kg * 100)}${t('per_qtl')}` : ''}
+              {[pitch.residue.village, `${num((Number(pitch.residue.quantity_kg) || 0) / 100, 0)} qt`].filter(Boolean).join(' · ')}
             </p>
-            <label className="field-label" htmlFor="pitch-price">{t('offer_price')}</label>
-            <input id="pitch-price" className="input" type="number" min="0" step="0.1" value={pitch.price} onChange={(e) => setPitch({ ...pitch, price: e.target.value })} required />
-            <label className="field-label" htmlFor="pitch-notes">{t('notes')}</label>
-            <textarea id="pitch-notes" className="input textarea" rows={3} value={pitch.notes} onChange={(e) => setPitch({ ...pitch, notes: e.target.value })} placeholder="Pickup timing, vehicle, notes..." />
+            <div className="form-grid-2">
+              <div>
+                <label className="field-label" htmlFor="pitch-price">Price / quintal (₹)</label>
+                <input id="pitch-price" className="input" type="number" min="0" step="1" value={pitch.price} onChange={(e) => setPitch({ ...pitch, price: e.target.value })} required />
+              </div>
+              <div>
+                <label className="field-label" htmlFor="pitch-qty">Quantity (qtl)</label>
+                <input id="pitch-qty" className="input" type="number" min="1" value={pitch.qty} onChange={(e) => setPitch({ ...pitch, qty: e.target.value })} />
+              </div>
+            </div>
+            <label className="field-label" htmlFor="pitch-date">Pickup date</label>
+            <input id="pitch-date" className="input" type="date" value={pitch.date} onChange={(e) => setPitch({ ...pitch, date: e.target.value })} />
+            <label className="field-label" htmlFor="pitch-notes">Message (optional)</label>
+            <textarea id="pitch-notes" className="input textarea" rows={2} value={pitch.notes} onChange={(e) => setPitch({ ...pitch, notes: e.target.value })} placeholder="Loader details or moisture terms" />
             {error && <div className="form-error"><Icon name="alert" size={15} /> {error}</div>}
             <div className="btn-row">
-              <button type="submit" className="btn btn-amber" disabled={busy}>
-                {busy ? t('sending') : t('send_offer')}
-              </button>
               <button type="button" className="btn btn-outline-dark" onClick={() => setPitch(null)}>{t('cancel')}</button>
+              <button type="submit" className="btn btn-amber" disabled={busy}>{busy ? t('sending') : t('pitch_price')}</button>
             </div>
           </form>
         </div>

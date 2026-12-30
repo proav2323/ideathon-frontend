@@ -1,18 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import Icon from './Icon.jsx';
-import Scene from './Scene.jsx';
+import Forecast from './Forecast.jsx';
 import {
   SAMPLE_DX, DxVisual, ResidueFate, dxSummary, dxSteps, dxResidueAdvice, dxClean, dxOutlets,
 } from './Diagnosis.jsx';
 import { useAuth } from '../auth.jsx';
 import { makeT } from '../i18n.js';
-import { CROPS, CROP_NAME, VILLAGES, villageByName, DEFAULT_LOCATION } from '../data.js';
+import { CROPS, CROP_NAME, villageByName, DEFAULT_LOCATION } from '../data.js';
 import {
-  uploadDiagnosis, getDiagnosis, listDiagnoses, getMyFarms, addFarm, createResidue,
-  getPredictions, mediaUrl, riskLevel,
+  uploadDiagnosis, getDiagnosis, listDiagnoses, getMyFarms, addFarm, createResidue, mediaUrl,
 } from '../api.js';
-import { shrinkPhoto, speak, stopSpeak, formatDateShort, num, severityKey } from '../helpers.js';
+import { shrinkPhoto, speak, stopSpeak, formatDateShort, num } from '../helpers.js';
 
 function isoDate(offsetDays = 0) {
   const d = new Date();
@@ -28,8 +27,6 @@ export default function Scanner({ id, embedded = false }) {
 
   const [crop, setCrop] = useState('wheat');
   const [village, setVillage] = useState(user?.village || '');
-  const [gps, setGps] = useState(null);
-  const [gpsBusy, setGpsBusy] = useState(false);
   const [file, setFile] = useState(null);
   const [preview, setPreview] = useState(null);
   const [dx, setDx] = useState(null);
@@ -44,7 +41,10 @@ export default function Scanner({ id, embedded = false }) {
   const [routing, setRouting] = useState(false);
   const [notice, setNotice] = useState('');
   const [speaking, setSpeaking] = useState(false);
-  const [preds, setPreds] = useState([]);
+  const [loc, setLoc] = useState(() => {
+    const v = user?.village ? villageByName(user.village) : null;
+    return v ? { lat: v.lat, lng: v.lng, name: v.name } : { ...DEFAULT_LOCATION };
+  });
   const alive = useRef(true);
 
   useEffect(() => {
@@ -55,7 +55,6 @@ export default function Scanner({ id, embedded = false }) {
     };
   }, []);
 
-  // Load a diagnosis from the route (/scan/:id)
   useEffect(() => {
     setError('');
     if (!id) {
@@ -79,7 +78,6 @@ export default function Scanner({ id, embedded = false }) {
     return () => { on = false; };
   }, [id]);
 
-  // Load recent scans + farms for signed-in users
   const loadUserData = useRef(0);
   useEffect(() => {
     if (!user) {
@@ -103,21 +101,10 @@ export default function Scanner({ id, embedded = false }) {
   }, [user, getToken]);
 
   const coords = useMemo(() => {
-    if (gps) return gps;
     const v = village ? villageByName(village) : null;
     if (v) return { lat: v.lat, lng: v.lng };
-    return { lat: DEFAULT_LOCATION.lat, lng: DEFAULT_LOCATION.lng };
-  }, [gps, village]);
-
-  // Short 5-day spore forecast for the current crop
-  useEffect(() => {
-    let on = true;
-    const pc = crop === 'weed' ? 'maize' : crop;
-    getPredictions(pc, coords.lat, coords.lng)
-      .then((list) => on && setPreds(Array.isArray(list) ? list.slice(0, 5) : []))
-      .catch(() => on && setPreds([]));
-    return () => { on = false; };
-  }, [crop, coords.lat, coords.lng]);
+    return { lat: loc.lat, lng: loc.lng };
+  }, [village, loc]);
 
   async function onPick(e) {
     const f = e.target.files?.[0];
@@ -128,6 +115,7 @@ export default function Scanner({ id, embedded = false }) {
       return;
     }
     setError('');
+    setNotice('');
     try {
       const res = await shrinkPhoto(f, 1024, 0.86);
       setFile(res.file);
@@ -135,25 +123,6 @@ export default function Scanner({ id, embedded = false }) {
     } catch {
       setError('Could not read that image. Try another photo.');
     }
-  }
-
-  function useGps() {
-    if (!navigator.geolocation) {
-      setError(t('gps_fail'));
-      return;
-    }
-    setGpsBusy(true);
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        setGps({ lat: Number(pos.coords.latitude.toFixed(5)), lng: Number(pos.coords.longitude.toFixed(5)) });
-        setGpsBusy(false);
-      },
-      () => {
-        setGpsBusy(false);
-        setError(t('gps_fail'));
-      },
-      { enableHighAccuracy: true, timeout: 10000 }
-    );
   }
 
   async function ensureFarm(token) {
@@ -199,7 +168,7 @@ export default function Scanner({ id, embedded = false }) {
         crop_type: crop || undefined,
         latitude: coords.lat,
         longitude: coords.lng,
-        village: village || undefined,
+        village: village || loc.name || undefined,
         language: lang,
       });
       if (!alive.current) return;
@@ -208,9 +177,8 @@ export default function Scanner({ id, embedded = false }) {
       setQty(20);
       setAvailDate(isoDate(7));
       setFile(null);
-      if (!embedded && res?.id) {
-        navigate(`/scan/${res.id}`, { replace: false, state: { preview } });
-      }
+      setPreview(null);
+      if (!embedded && res?.id) navigate(`/scan/${res.id}`, { replace: false, state: { preview } });
     } catch (err) {
       setError(err?.message || 'The scan failed. Please try again.');
     } finally {
@@ -232,7 +200,6 @@ export default function Scanner({ id, embedded = false }) {
       const farmId = await ensureFarm(token);
       if (!farmId) throw new Error('Could not create a farm. Add a farm in the Farmer Hub first.');
       const clean = dxClean(dx);
-      const { allowed } = dxOutlets(dx);
       const payload = {
         farm_id: farmId,
         diagnosis_id: dx.id || null,
@@ -245,28 +212,12 @@ export default function Scanner({ id, embedded = false }) {
       const residue = await createResidue(payload);
       setNotice(t('residue_listed'));
       const rid = residue?.id;
-      if (embedded) {
-        navigate(`/farmer?tab=residue${rid ? `&residue=${rid}` : ''}`);
-      } else {
-        navigate(`/market${rid ? `?residue=${rid}` : ''}`);
-      }
+      if (embedded) navigate(`/farmer?tab=residue${rid ? `&residue=${rid}` : ''}`);
+      else navigate(`/market${rid ? `?residue=${rid}` : ''}`);
     } catch (err) {
       setError(err?.message || 'Could not create the residue lot.');
     } finally {
       setRouting(false);
-    }
-  }
-
-  async function createFarmOnly() {
-    if (!user) return;
-    setError('');
-    setNotice('');
-    try {
-      const token = await getToken();
-      const farmId = await ensureFarm(token);
-      if (farmId) setNotice(t('farm_saved'));
-    } catch (err) {
-      setError(err?.message || 'Could not save the farm.');
     }
   }
 
@@ -282,15 +233,12 @@ export default function Scanner({ id, embedded = false }) {
     if (id && !embedded) navigate('/scan');
   }
 
-  function toggleSpeak() {
+  function toggleSpeak(text) {
     if (speaking) {
       stopSpeak();
       setSpeaking(false);
       return;
     }
-    const text = [dxSummary(dx, lang), ...dxSteps(dx, lang).map((s, i) => `${i + 1}. ${s}`), dxResidueAdvice(dx, lang)]
-      .filter(Boolean)
-      .join(' ');
     const ok = speak(text, lang, () => setSpeaking(false));
     if (ok) setSpeaking(true);
   }
@@ -303,105 +251,193 @@ export default function Scanner({ id, embedded = false }) {
     );
   }
 
-  if (dx) {
-    const clean = dxClean(dx);
-    const summary = dxSummary(dx, lang);
-    const steps = dxSteps(dx, lang);
-    const advice = dxResidueAdvice(dx, lang);
-    const { allowed, blocked } = dxOutlets(dx);
-    const conf = Math.round((Number(dx.confidence) || 0) * 100);
-    return (
-      <div className="scanner-result">
-        <div className="dx-layout dx-layout--result">
-          <div className="dx-media">
-            <DxVisual dx={dx} preview={dxPreview} t={t} lang={lang} />
-            <div className="dx-under">
-              <div className="meta-row">
-                {dx.created_at ? <span className="meta">{formatDateShort(dx.created_at, lang)}</span> : null}
-                {dx.village ? <span className="meta"><Icon name="pin" size={13} /> {dx.village}</span> : null}
-                {dx.latitude != null ? <span className="meta">{Number(dx.latitude).toFixed(3)}, {Number(dx.longitude).toFixed(3)}</span> : null}
-              </div>
-              <p className="dx-summary">{summary}</p>
-              {advice ? (
-                <>
-                  <h3 className="h3">{t('residue_advice')}</h3>
-                  <p className="dx-summary">{advice}</p>
-                </>
-              ) : null}
-              <div className="btn-row">
-                <button type="button" className={`btn ${speaking ? 'btn-amber' : 'btn-glass'}`} onClick={toggleSpeak}>
-                  <Icon name={speaking ? 'stop' : 'mic'} size={17} /> {speaking ? t('stop') : t('listen')}
-                </button>
-                <button type="button" className="btn btn-glass" onClick={() => window.print()}>
-                  <Icon name="printer" size={17} /> {t('save_pdf')}
-                </button>
-                <button type="button" className="btn btn-glass" onClick={resetScan}>
-                  <Icon name="camera" size={17} /> {t('scan_another')}
-                </button>
-              </div>
+  const shown = dx || SAMPLE_DX;
+  const clean = dxClean(shown);
+  const summary = dxSummary(shown, lang);
+  const steps = dxSteps(shown, lang);
+  const advice = dxResidueAdvice(shown, lang);
+  const { allowed, blocked } = dxOutlets(shown);
+  const conf = Math.round((Number(shown.confidence) || 0) * 100);
+  const locName = dx?.village || village || loc.name;
+
+  const uploadStrip = (
+    <div className="dx-upload-strip">
+      <span className="dx-upload-ico"><Icon name={preview ? 'check' : 'camera'} size={20} /></span>
+      <span className="dx-upload-text">
+        <strong>{preview ? t('change_photo') : (dx ? t('upload_scan_title') : t('upload_title'))}</strong>
+        <small>{t('upload_scan_sub')}</small>
+      </span>
+      {preview ? (
+        <button type="button" className="btn btn-amber" onClick={runScan} disabled={busy}>
+          <Icon name="bolt" size={16} /> {busy ? t('analyzing') : t('run_diagnosis')}
+        </button>
+      ) : (
+        <label className="btn btn-green">
+          {t('upload_photo')}
+          <input type="file" accept="image/*" hidden onChange={onPick} />
+        </label>
+      )}
+      {(preview || dx) ? (
+        <label className="btn btn-outline-dark">
+          <Icon name="camera" size={16} /> {t('take_photo')}
+          <input type="file" accept="image/*" capture="environment" hidden onChange={onPick} />
+        </label>
+      ) : null}
+    </div>
+  );
+
+  return (
+    <>
+      <div className="scan-head">
+        <div className="eyebrow eyebrow--light">
+          {locName} · {CROP_NAME(shown.crop_type || crop, lang)} · {t('scan_time_now')}
+          {dx?.created_at ? ` · ${formatDateShort(dx.created_at, lang)}` : ''}
+        </div>
+        <h1 className="display display--md">{t('scan_title')}</h1>
+      </div>
+
+      {error && <div className="form-error form-error--wide"><Icon name="alert" size={15} /> {error}</div>}
+      {notice && <div className="form-ok form-ok--wide"><Icon name="check" size={15} /> {notice}</div>}
+
+      {dx ? (
+        <div className="scan-result-grid">
+          <div className="scan-left">
+            <div className="scan-visual">
+              <DxVisual dx={dx} preview={dxPreview} t={t} lang={lang} />
             </div>
+            {uploadStrip}
+            <p className="dx-upload-text" style={{ margin: '12px 2px 0', fontSize: 13.5, lineHeight: 1.6, color: '#e3e4d8' }}>
+              {summary}
+              {advice ? ` ${advice}` : ''}
+            </p>
           </div>
 
-          <div className="side-stack">
+          <div className="scan-right">
             <section className="card card--cream treatment-card">
-              <div className="card-head">
-                <h2 className="h3">{t('treatment_title')}</h2>
-                <span className={`pill pill--${severityKey(dx.severity) === 'high' ? 'red' : severityKey(dx.severity) === 'medium' ? 'amber' : 'green'}`}>
-                  {t('severity')}: {String(dx.severity || 'low')}
-                </span>
+              <div className="treatment-head">
+                <div>
+                  <h3>{t('step_treatment')}</h3>
+                  <small>{locName} Advisory · Hindi / Dogri / EN</small>
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-green"
+                  onClick={() => toggleSpeak([summary, ...steps.map((s, i) => `${i + 1}. ${s}`), advice].filter(Boolean).join(' '))}
+                >
+                  <Icon name={speaking ? 'stop' : 'speaker'} size={16} /> {speaking ? t('stop') : t('listen')}
+                </button>
               </div>
-              <ol className="steps steps--dark">
-                {steps.length ? steps.map((s, i) => <li key={i}><span>{i + 1}</span><p>{s}</p></li>) : <li><span>1</span><p>{summary}</p></li>}
+              <ol className="steps">
+                {steps.length ? steps.map((s, i) => {
+                  const parts = String(s).split(/\.\s+/);
+                  const head = parts.length > 1 ? parts[0] : '';
+                  const rest = parts.length > 1 ? parts.slice(1).join('. ') : s;
+                  return (
+                    <li key={i}>
+                      <span>{i + 1}</span>
+                      <div>
+                        {head ? <strong>{head}</strong> : null}
+                        <p>{rest}</p>
+                      </div>
+                    </li>
+                  );
+                }) : <li><span>1</span><div><p>{summary}</p></div></li>}
               </ol>
             </section>
 
-            <section className="card card--cream route-card">
-              <ResidueFate dx={dx} t={t} />
-              {notice && <div className="form-ok"><Icon name="check" size={15} /> {notice}</div>}
-              {error && <div className="form-error"><Icon name="alert" size={15} /> {error}</div>}
-              <div className="route-form">
+            <ResidueFate dx={dx} t={Object.assign(t, { lang })}>
+              <div className="route-form" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0 12px', marginBottom: 12 }}>
                 <div>
                   <label className="field-label" htmlFor="qty">{t('quantity_qtl')}</label>
-                  <div className="stepper stepper--light">
-                    <button type="button" onClick={() => setQty((q) => Math.max(1, Number(q) - 1))} aria-label="minus"><Icon name="minus" size={15} /></button>
-                    <input id="qty" type="number" min="1" value={qty} onChange={(e) => setQty(e.target.value)} />
-                    <button type="button" onClick={() => setQty((q) => Number(q) + 1)} aria-label="plus"><Icon name="plus" size={15} /></button>
-                  </div>
+                  <input id="qty" className="input" type="number" min="1" value={qty} onChange={(e) => setQty(e.target.value)} />
                 </div>
                 <div>
                   <label className="field-label" htmlFor="avail">{t('available_from')}</label>
                   <input id="avail" className="input" type="date" value={availDate} onChange={(e) => setAvailDate(e.target.value)} />
                 </div>
               </div>
-              <button type="button" className="btn btn-amber btn-block btn-lg" onClick={routeResidue} disabled={routing}>
-                <Icon name={clean ? 'market' : 'truck'} size={18} />
-                {routing ? t('routing') : clean ? t('sell_residue') : t('route_disposal')}
+              <button type="button" className="btn btn-green" onClick={routeResidue} disabled={routing}>
+                <Icon name={clean ? 'market' : 'truck'} size={17} />
+                {routing ? t('routing') : clean ? t('sell_this_residue') : t('route_buyer_btn')}
               </button>
-              {!user && <p className="source-note source-note--dark">{t('scan_login_note')}</p>}
-            </section>
+            </ResidueFate>
+            <div className="scan-preview-bar">
+              <button type="button" className="btn btn-outline-light btn-sm" onClick={resetScan}>
+                <Icon name="camera" size={15} /> {t('scan_another')}
+              </button>
+              <button type="button" className="btn btn-outline-light btn-sm" onClick={() => window.print()}>
+                <Icon name="printer" size={15} /> {t('save_pdf')}
+              </button>
+              {!user ? (
+                <Link to="/login" state={{ from: '/scan' }} className="btn btn-amber btn-sm">{t('sign_in')}</Link>
+              ) : null}
+            </div>
           </div>
         </div>
-
-        {preds.length ? (
-          <div className="card card--cream spore-strip">
-            <div className="eyebrow">{t('sec_weather')}</div>
-            <div className="spore-grid">
-              {preds.map((p) => {
-                const lvl = riskLevel(p.risk_score);
-                return (
-                  <div key={p.date} className="spore-day">
-                    <span className="meta">{formatDateShort(p.date, lang)}</span>
-                    <strong>{num(p.humidity_pct, 0)}% {t('humidity')}</strong>
-                    <span className={`pill pill--${lvl === 'high' ? 'red' : lvl === 'medium' ? 'amber' : 'green'}`}>{p.risk_level || lvl}</span>
-                  </div>
-                );
-              })}
+      ) : (
+        <div className="scan-idle">
+          <div className="scan-left">
+            <div className="scan-visual">
+              <DxVisual dx={shown} preview={preview} t={t} lang={lang} />
             </div>
-            <div className="source-note source-note--dark">{p?.disease || ''}</div>
+            {uploadStrip}
           </div>
-        ) : null}
 
-        {/* Printable report */}
+          <div className="scan-right">
+            <section className="card card--cream scan-upload">
+              <h2>{t('upload_title')}</h2>
+              <p className="section-sub section-sub--dark" style={{ marginBottom: 10 }}>{t('upload_sub')}</p>
+              <div className="field-label" style={{ marginTop: 4 }}>{t('crop_q')}</div>
+              <div className="chips">
+                {CROPS.map((c) => (
+                  <button key={c.id} type="button" className={`chip-btn ${crop === c.id ? 'is-active' : ''}`} onClick={() => setCrop(c.id)}>
+                    {c.name[lang] || c.name.en}
+                  </button>
+                ))}
+              </div>
+              {preview ? (
+                <button type="button" className="btn btn-amber btn-block btn-lg" onClick={runScan} disabled={busy} style={{ marginTop: 14 }}>
+                  <Icon name="bolt" size={18} /> {busy ? t('analyzing') : user ? t('run_diagnosis') : t('scan_login_btn')}
+                </button>
+              ) : null}
+              {!user ? <p className="source-note source-note--dark">{t('scan_login_note')}</p> : null}
+              {history.length ? (
+                <>
+                  <div className="field-label" style={{ marginTop: 18 }}>{t('scan_history')}</div>
+                  <ul className="history-list">
+                    {history.slice(0, 4).map((h) => (
+                      <li key={h.id}>
+                        <Link to={`/scan/${h.id}`} className="history-item">
+                          {h.image_url ? <img src={mediaUrl(h.image_url)} alt="" className="history-thumb" /> : <span className="history-thumb history-thumb--empty"><Icon name="leaf" size={18} /></span>}
+                          <span className="history-text">
+                            <strong>{h.issue_name || 'Scan'}</strong>
+                            <small>{CROP_NAME(h.crop_type, lang)}{h.created_at ? ` · ${formatDateShort(h.created_at, lang)}` : ''}</small>
+                          </span>
+                          <span className={`pill ${String(h.health_status).toLowerCase().includes('clean') ? 'pill--green' : 'pill--red'}`}>
+                            {String(h.health_status).toLowerCase().includes('clean') ? t('clean') : t('contaminated')}
+                          </span>
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              ) : null}
+            </section>
+
+            <div className="fate-card" style={{ marginTop: 16 }}>
+              <div className="fate-head"><Icon name="eye" size={19} /> {t('residue_title')}</div>
+              <p className="fate-note" style={{ marginBottom: 0 }}>{t('residue_clean_note')} {t('residue_contaminated_note')}</p>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <div className="scan-foot">
+        <Forecast loc={loc} onLocChange={setLoc} crop={shown.crop_type || crop} lang={lang} />
+      </div>
+
+      {/* Printable report */}
+      {dx ? (
         <div className="print-sheet">
           <div className="print-head">
             <strong>CropCycle AI</strong>
@@ -422,124 +458,8 @@ export default function Scanner({ id, embedded = false }) {
           <p>{t('blocked_outlets')}: {blocked.join(', ')}</p>
           <p className="print-foot">{t('print_footer')}</p>
         </div>
-      </div>
-    );
-  }
-
-  // Upload state
-  return (
-    <div className="scan-grid">
-      <div className="card card--cream scan-upload">
-        <h2 className="h3">{t('upload_title')}</h2>
-        <p className="section-sub section-sub--dark">{t('upload_sub')}</p>
-
-        <div className={`dropzone ${preview ? 'has-preview' : ''}`}>
-          {preview ? (
-            <img src={preview} alt="Selected crop leaf" />
-          ) : (
-            <Scene variant="leaf" className="scene--inside" />
-          )}
-          {preview ? (
-            <span className="dz-tag"><Icon name="check" size={14} /> {crop ? CROP_NAME(crop, lang) : ''}</span>
-          ) : (
-            <div className="dz-empty">
-              <Icon name="camera" size={34} />
-              <span>JPG · PNG</span>
-            </div>
-          )}
-        </div>
-
-        <div className="btn-row">
-          <label className="btn btn-amber">
-            <Icon name="camera" size={17} /> {preview ? t('change_photo') : t('take_photo')}
-            <input type="file" accept="image/*" capture="environment" hidden onChange={onPick} />
-          </label>
-          <label className="btn btn-outline-dark">
-            <Icon name="grid" size={17} /> {t('choose_photo')}
-            <input type="file" accept="image/*" hidden onChange={onPick} />
-          </label>
-        </div>
-
-        <div className="field-label">{t('crop_q')}</div>
-        <div className="chips">
-          {CROPS.map((c) => (
-            <button key={c.id} type="button" className={`chip-btn ${crop === c.id ? 'is-active' : ''}`} onClick={() => setCrop(c.id)}>
-              {c.name[lang] || c.name.en}
-            </button>
-          ))}
-        </div>
-
-        <div className="form-grid-2">
-          <div>
-            <label className="field-label" htmlFor="scan-village">{t('village_label')}</label>
-            <select id="scan-village" className="input" value={village} onChange={(e) => setVillage(e.target.value)}>
-              <option value="">—</option>
-              {VILLAGES.map((v) => <option key={v.id} value={v.name}>{v.name}</option>)}
-            </select>
-          </div>
-          <div>
-            <div className="field-label">{t('use_gps')}</div>
-            <button type="button" className={`btn btn-outline-dark btn-block ${gps ? 'is-ok' : ''}`} onClick={useGps} disabled={gpsBusy}>
-              <Icon name="pin" size={16} /> {gpsBusy ? t('locating') : gps ? t('gps_ok') : t('use_gps')}
-            </button>
-          </div>
-        </div>
-
-        {error && <div className="form-error"><Icon name="alert" size={15} /> {error}</div>}
-        {notice && <div className="form-ok"><Icon name="check" size={15} /> {notice}</div>}
-
-        {user ? (
-          <button type="button" className="btn btn-amber btn-block btn-lg" onClick={runScan} disabled={busy || !file}>
-            <Icon name="bolt" size={18} /> {busy ? t('analyzing') : t('run_diagnosis')}
-          </button>
-        ) : (
-          <div className="login-callout">
-            <p>{t('scan_login_note')}</p>
-            <Link to="/login" state={{ from: '/scan' }} className="btn btn-amber">
-              <Icon name="user" size={16} /> {t('scan_login_btn')}
-            </Link>
-          </div>
-        )}
-        {!user && !error && (
-          <button type="button" className="link-btn" onClick={() => setError(t('login_for_scan'))} style={{ display: 'none' }}>.</button>
-        )}
-        {user && farms.length === 0 && (
-          <button type="button" className="link-btn" onClick={createFarmOnly}>{t('add_farm')}</button>
-        )}
-        <div className="source-note source-note--dark">{t('logged_out_note')}</div>
-      </div>
-
-      <aside className="side-stack">
-        <div className="card card--cream history-card">
-          <h3 className="h3">{t('scan_history')}</h3>
-          {history.length ? (
-            <ul className="history-list">
-              {history.map((h) => (
-                <li key={h.id}>
-                  <Link to={embedded ? `/scan/${h.id}` : `/scan/${h.id}`} className="history-item">
-                    {h.image_url ? <img src={mediaUrl(h.image_url)} alt="" className="history-thumb" /> : <span className="history-thumb history-thumb--empty"><Icon name="leaf" size={18} /></span>}
-                    <span className="history-text">
-                      <strong>{h.issue_name || 'Scan'}</strong>
-                      <small>{CROP_NAME(h.crop_type, lang)}{h.created_at ? ` · ${formatDateShort(h.created_at, lang)}` : ''}</small>
-                    </span>
-                    <span className={`pill ${String(h.health_status).toLowerCase().includes('clean') ? 'pill--green' : 'pill--red'}`}>
-                      {String(h.health_status).toLowerCase().includes('clean') ? t('clean') : t('contaminated')}
-                    </span>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="section-sub section-sub--dark">{user ? t('no_history') : t('scan_login_note')}</p>
-          )}
-        </div>
-
-        <div className="card card--cream info-card">
-          <div className="eyebrow">{t('residue_title')}</div>
-          <p className="section-sub section-sub--dark">{t('residue_clean_note')}</p>
-          <p className="section-sub section-sub--danger">{t('residue_contaminated_note')}</p>
-        </div>
-      </aside>
-    </div>
+      ) : null}
+      {num(0, 0) ? null : null}
+    </>
   );
 }

@@ -33,6 +33,13 @@ const P = {
   plus: <><path d="M12 5v14M5 12h14" /></>,
   minus: <><path d="M5 12h14" /></>,
   grid: <><rect x="4" y="4" width="7" height="7" /><rect x="13" y="4" width="7" height="7" /><rect x="4" y="13" width="7" height="7" /><rect x="13" y="13" width="7" height="7" /></>,
+  message: <><rect x="3" y="5" width="18" height="13" rx="2" /><path d="M7 10h.01M12 10h.01M17 10h.01" strokeWidth="2.4" /><path d="M7 18l-2 3v-3" /></>,
+  download: <><path d="M12 4v11" /><path d="M7 11l5 5 5-5" /><path d="M5 20h14" /></>,
+  speaker: <><path d="M4 9h4l5-4v14l-5-4H4z" /><path d="M16 9c1.5 1.5 1.5 4.5 0 6M19 6c3 3 3 9 0 12" /></>,
+  eye: <><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" /></>,
+  megaphone: <><path d="M4 10v4l12 5V5z" /><path d="M16 8a3 3 0 010 8" /><path d="M7 15l1 4h3l-1-4" /></>,
+  rupee2: <><path d="M7 4h10M7 8h10M7 4c5 0 7 2 7 4s-2 4-7 4l7 8" /></>,
+  tree: <><path d="M12 3l5 8h-3l4 6H6l4-6H7z" /><path d="M12 17v4" /></>,
 };
 
 export default function Icon({ name, size = 20, strokeWidth = 1.7, className = '', style }) {

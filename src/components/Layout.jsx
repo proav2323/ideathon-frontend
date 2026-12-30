@@ -64,8 +64,8 @@ export function Header() {
           </div>
           <div className="portal-actions">
             <LangPills />
-            <Link to="/" className="btn btn-ghost-light btn-sm">{t('main_site')}</Link>
-            <button type="button" className="btn btn-ghost-light btn-sm" onClick={() => { logout(); navigate('/'); }}>
+            <Link to="/" className="btn btn-ghost-dark btn-sm">{t('main_site')}</Link>
+            <button type="button" className="btn btn-ghost-dark btn-sm" onClick={() => { logout(); navigate('/'); }}>
               {t('sign_out')}
             </button>
           </div>
@@ -79,7 +79,7 @@ export function Header() {
     { to: '/scan', label: t('nav_scan') },
     { to: '/market', label: t('nav_market') },
     { to: '/outbreak-map', label: t('nav_outbreak') },
-    { to: '/officer', label: t('nav_officer') },
+    { to: '/officer', label: t('nav_officer'), end: true },
   ];
 
   return (
@@ -100,30 +100,23 @@ export function Header() {
             ))}
           </nav>
           <div className="topbar-right">
-            <span className={`conn-dot ${online ? 'is-on' : 'is-off'}`} title={online ? t('backend_live') : t('offline')}>
-              <span className="dot" />
-              <span className="conn-label">{online ? 'Online' : 'Offline'}</span>
-            </span>
             <LangPills />
             {user ? (
               <>
-                <Link to={roleHome(user.role)} className="btn btn-ghost-light btn-sm user-btn" title={t('sign_out')}>
+                <Link to={roleHome(user.role)} className="btn btn-ghost-dark btn-sm" title={user.name || ''}>
                   <Icon name="user" size={15} />
-                  <span>{user.name?.split(' ')[0] || t('hub_farmer')}</span>
+                  <span className="user-name">{user.name?.split(' ')[0] || t('hub_farmer')}</span>
                 </Link>
-                <button type="button" className="btn btn-ghost-light btn-sm" onClick={() => { logout(); navigate('/'); }}>
-                  {t('sign_out')}
-                </button>
               </>
             ) : pending ? (
-              <Link to="/register" className="btn btn-ghost-light btn-sm">{t('register_title')}</Link>
+              <Link to="/register" className="btn btn-ghost-dark btn-sm">{t('register_title')}</Link>
             ) : (
-              <Link to="/login" className="btn btn-ghost-light btn-sm">
-                <Icon name="user" size={15} /> {t('sign_in')}
+              <Link to="/login" className="btn btn-ghost-dark btn-sm">
+                <Icon name="user" size={15} /> <span className="user-name">{t('sign_in')}</span>
               </Link>
             )}
             <Link to="/scan" className="btn btn-amber btn-sm scan-cta">
-              <Icon name="camera" size={16} /> <span>{t('scan_cta')}</span>
+              <Icon name="camera" size={16} /> <span>{t('brand_scan')}</span>
             </Link>
           </div>
         </div>
@@ -147,13 +140,12 @@ export function BottomNav() {
   const inOfficer = pathname.startsWith('/officer') || pathname.startsWith('/outbreak-map');
   if (inOfficer) return null;
 
-  let items;
   if (inFarmer) {
-    items = [
+    const items = [
       { tab: 'scan', label: t('tab_scan'), icon: 'camera' },
       { tab: 'residue', label: t('tab_residue'), icon: 'wheat' },
       { tab: 'offers', label: t('tab_offers'), icon: 'truck' },
-      { tab: 'alerts', label: t('tab_alerts'), icon: 'alert' },
+      { tab: 'alerts', label: t('tab_alerts'), icon: 'megaphone' },
     ];
     return (
       <nav className="bottom-nav">
@@ -167,7 +159,7 @@ export function BottomNav() {
     );
   }
   if (inBuyer) {
-    items = [
+    const items = [
       { tab: 'market', label: t('nav_market'), icon: 'market' },
       { tab: 'offers', label: t('my_offers'), icon: 'doc' },
       { tab: 'profile', label: t('profile'), icon: 'user' },
@@ -186,8 +178,8 @@ export function BottomNav() {
 
   const pub = [
     { to: '/', label: t('nav_home'), icon: 'home', end: true },
+    { to: '/scan', label: t('tab_scan'), icon: 'camera' },
     { to: '/market', label: t('nav_market'), icon: 'market' },
-    { to: '/scan', label: t('tab_scan'), icon: 'camera', raised: true },
     { to: '/outbreak-map', label: t('nav_map'), icon: 'map' },
     { to: '/officer', label: t('hub_officer'), icon: 'shield' },
   ];
@@ -196,8 +188,8 @@ export function BottomNav() {
       {pub.map((it) => {
         const active = it.end ? pathname === it.to : pathname.startsWith(it.to);
         return (
-          <Link key={it.to} to={it.to} className={`bnav-item ${it.raised ? 'is-raised' : ''} ${active ? 'is-active' : ''}`}>
-            <Icon name={it.icon} size={it.raised ? 22 : 20} />
+          <Link key={it.to} to={it.to} className={`bnav-item ${active ? 'is-active' : ''}`}>
+            <Icon name={it.icon} size={20} />
             <span>{it.label}</span>
           </Link>
         );
@@ -219,7 +211,7 @@ export function Footer() {
         <div className="footer-links">
           <Link to="/scan">{t('nav_scan')}</Link>
           <Link to="/market">{t('nav_market')}</Link>
-          <Link to='/outbreak-map'>{t('nav_outbreak')}</Link>
+          <Link to="/outbreak-map">{t('nav_outbreak')}</Link>
           <Link to="/officer">{t('nav_officer')}</Link>
         </div>
       </div>

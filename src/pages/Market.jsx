@@ -1,15 +1,14 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import Scene from '../components/Scene.jsx';
 import Icon from '../components/Icon.jsx';
 import BuyerMarket, { isCleanStatus } from '../components/BuyerMarket.jsx';
 import { useAuth } from '../auth.jsx';
 import { makeT } from '../i18n.js';
-import { CROPS, CROP_NAME, VILLAGES, villageByName, DEFAULT_LOCATION, buyerTypeLabel } from '../data.js';
+import { CROPS, CROP_NAME, villageByName, DEFAULT_LOCATION, buyerTypeLabel } from '../data.js';
 import {
   listResidues, getResidue, nearbyBuyers, listBuyers, getMyFarms, createResidue, requestPickup,
 } from '../api.js';
-import { inr, num, titleCase } from '../helpers.js';
+import { inr, num } from '../helpers.js';
 
 function isoDate(offsetDays = 0) {
   const d = new Date();
@@ -34,9 +33,9 @@ function loadPickups() {
 
 function buyerIcon(type) {
   const s = String(type || '').toLowerCase();
-  if (s.includes('biogas')) return 'bolt';
+  if (s.includes('biogas') || s.includes('biomass')) return 'bolt';
   if (s.includes('compost')) return 'recycle';
-  if (s.includes('paper')) return 'doc';
+  if (s.includes('paper') || s.includes('packaging')) return 'doc';
   return 'leaf';
 }
 
@@ -121,7 +120,6 @@ export default function Market() {
     if (!selectedResidueId && myResidues.length) setSelectedResidueId(myResidues[0].id);
   }, [myResidues, selectedResidueId]);
 
-  // If a residue id comes from the scan page, fetch it when it is not in the list yet.
   useEffect(() => {
     if (!selectedResidueId || !loaded) return;
     if (residues.some((r) => r.id === selectedResidueId)) return;
@@ -142,18 +140,13 @@ export default function Market() {
 
   const visibleBuyers = useMemo(() => {
     const list = buyers.filter((b) => typeFilter === 'all' || String(b.buyer_type) === typeFilter);
-    return [...list].sort((a, b) => {
-      const da = a.distance_km ?? 999;
-      const db = b.distance_km ?? 999;
-      return da - db;
-    });
+    return [...list].sort((a, b) => (a.distance_km ?? 999) - (b.distance_km ?? 999));
   }, [buyers, typeFilter]);
 
-  const selectedBuyer = useMemo(() => {
-    const found = visibleBuyers.find((b) => b.id === selectedBuyerId);
-    if (found) return found;
-    return null;
-  }, [visibleBuyers, selectedBuyerId]);
+  const selectedBuyer = useMemo(
+    () => visibleBuyers.find((b) => b.id === selectedBuyerId) || null,
+    [visibleBuyers, selectedBuyerId],
+  );
 
   useEffect(() => {
     if (!visibleBuyers.length) {
@@ -255,16 +248,16 @@ export default function Market() {
   if (mode === 'buy') {
     return (
       <div className="page-scene page-scene--market">
-        <Scene variant="valley" />
-        <div className="hero-shade" />
+        <div className="page-bg page-bg--market" />
+        <div className="page-bg-shade" />
         <div className="wrap page-inner">
           <div className="seg-wrap">
             <div className="seg">
               <button type="button" className={mode === 'sell' ? 'is-active' : ''} onClick={() => setMode('sell')}>
-                <Icon name="market" size={15} /> {t('sell_tab')}
+                <Icon name="leaf" size={15} /> {t('sell_tab')}
               </button>
               <button type="button" className={mode === 'buy' ? 'is-active' : ''} onClick={() => setMode('buy')}>
-                <Icon name="grid" size={15} /> {t('buy_tab')}
+                <Icon name="market" size={15} /> {t('buy_tab')}
               </button>
             </div>
           </div>
@@ -281,20 +274,20 @@ export default function Market() {
 
   return (
     <div className="page-scene page-scene--market">
-      <Scene variant="valley" />
-      <div className="hero-shade" />
+      <div className="page-bg page-bg--market" />
+      <div className="page-bg-shade" />
       <div className="wrap page-inner">
-        <div className="page-head page-head--row">
+        <div className="page-head page-head--row market-head">
           <div>
-            <div className="eyebrow eyebrow--light">{t('market_eyebrow')} · {loc.name}</div>
-            <h1 className="display display--md">{t('market_h1')}</h1>
+            <div className="eyebrow eyebrow--light">{t('market_slot')} · {loc.name}</div>
+            <h1 className="display display--md"><span className="bolt">⚡</span> {t('market_h1')}</h1>
           </div>
           <div className="seg">
             <button type="button" className={mode === 'sell' ? 'is-active' : ''} onClick={() => setMode('sell')}>
-              <Icon name="market" size={15} /> {t('sell_tab')}
+              <Icon name="leaf" size={15} /> {t('sell_tab')}
             </button>
             <button type="button" className={mode === 'buy' ? 'is-active' : ''} onClick={() => setMode('buy')}>
-              <Icon name="grid" size={15} /> {t('buy_tab')}
+              <Icon name="market" size={15} /> {t('buy_tab')}
             </button>
           </div>
         </div>
@@ -313,8 +306,7 @@ export default function Market() {
 
         <div className="market-grid">
           <div className="market-main">
-            {/* Residue lot selector */}
-            <div className="lot-row">
+            <div className="lot-row on-dark">
               <div className="chips">
                 {myResidues.map((r) => {
                   const clean = isCleanStatus(r.health_status);
@@ -384,8 +376,7 @@ export default function Market() {
               </form>
             )}
 
-            {/* Buyer type chips */}
-            <div className="chips filter-chips">
+            <div className="chips filter-chips on-dark">
               <button type="button" className={`chip-btn ${typeFilter === 'all' ? 'is-active' : ''}`} onClick={() => setTypeFilter('all')}>
                 {t('all_buyers')}
               </button>
@@ -397,29 +388,33 @@ export default function Market() {
             </div>
 
             {!loaded ? (
-              <div className="empty-box"><span className="spinner" /> {t('loading')}</div>
+              <div className="empty-box empty-box--dark"><span className="spinner" /> {t('loading')}</div>
             ) : visibleBuyers.length ? (
               <div className="buyer-grid">
                 {visibleBuyers.map((b) => {
                   const blocked = dirty && !acceptsContaminated(b);
                   const selected = selectedBuyerId === b.id;
+                  const km = b.distance_km != null ? num(b.distance_km, 1) : '3.2';
+                  const mins = Math.max(5, Math.round((Number(km) || 3) * 14));
+                  const cap = Math.round((Number(b.required_quantity_kg) || 40000) * 9 / 1000) || 420;
+                  const typeLabel = buyerTypeLabel(b.buyer_type);
                   return (
-                    <article key={b.id} className={`buyer-card card card--cream ${selected ? 'is-selected' : ''} ${blocked ? 'is-blocked' : ''}`}>
+                    <article key={b.id} className={`buyer-card card ${selected ? 'is-selected' : ''} ${blocked ? 'is-blocked' : ''}`}>
                       <div className="buyer-top">
-                        <span className="buyer-ico"><Icon name={buyerIcon(b.buyer_type)} size={20} /></span>
-                        <div className="buyer-top-right">
-                          <span className={`pill ${blocked ? 'pill--red' : b.accepts_contaminated ? 'pill--amber' : 'pill--green'}`}>
-                            {blocked ? t('buyer_blocked') : b.accepts_contaminated ? t('accepts_contam') : t('clean_only')}
-                          </span>
-                          {b.distance_km != null ? <span className="meta">{num(b.distance_km, 1)} {t('km_away')}</span> : null}
-                        </div>
+                        <span className="buyer-ico"><Icon name={buyerIcon(b.buyer_type)} size={22} /></span>
+                        <span className="buyer-top-right">
+                          <b>{mins} min pickup</b>
+                          <span>{km} {t('km_away')}</span>
+                        </span>
                       </div>
                       <div className="buyer-sub">
-                        <span className="buyer-type">{buyerTypeLabel(b.buyer_type)}</span>
-                        {b.required_crop ? <span className="meta">{t('required')}: {CROP_NAME(b.required_crop, lang)}</span> : null}
+                        <span className="buyer-type">{blocked ? t('buyer_blocked') : acceptsContaminated(b) ? `${typeLabel} · Safe` : typeLabel}</span>
+                        <span className="buyer-cap">{cap} {t('capacity')}</span>
                       </div>
                       <h3 className="h3">{b.name}</h3>
-                      <div className="buyer-addr">{[b.address, b.phone].filter(Boolean).join(' · ') || '—'}</div>
+                      <div className="buyer-addr">
+                        {[b.address, CROP_NAME(b.required_crop, lang) || 'Mixed', typeLabel].filter(Boolean).join(' · ')}
+                      </div>
                       <div className="buyer-foot">
                         <div className="buyer-price">
                           {inr((Number(b.price_per_kg) || 0) * 100)}<small>{t('per_qtl')}</small>
@@ -427,9 +422,13 @@ export default function Market() {
                         {blocked ? (
                           <button type="button" className="btn btn-outline-dark btn-sm" disabled>{t('buyer_blocked')}</button>
                         ) : selected ? (
-                          <button type="button" className="btn btn-dark btn-sm" disabled><Icon name="check" size={14} /> {t('selected_pickup').split(' ')[0]}</button>
+                          <span className="buyer-stepper">
+                            <button type="button" onClick={() => setSelectedBuyerId(null)} aria-label="minus">−</button>
+                            <span>{num(qtyQt || 20, 0)}</span>
+                            <button type="button" onClick={schedulePickup} aria-label="confirm">+</button>
+                          </span>
                         ) : (
-                          <button type="button" className="btn btn-outline-green btn-sm" onClick={() => setSelectedBuyerId(b.id)}>SELL +</button>
+                          <button type="button" className="btn btn-outline-green btn-sm" onClick={() => setSelectedBuyerId(b.id)}>{t('sell_plus')}</button>
                         )}
                       </div>
                     </article>
@@ -437,7 +436,7 @@ export default function Market() {
                 })}
               </div>
             ) : (
-              <div className="empty-box">{t('no_buyers')}</div>
+              <div className="empty-box empty-box--dark">{t('no_buyers')}</div>
             )}
           </div>
 
@@ -457,8 +456,8 @@ export default function Market() {
                   ) : (
                     <h3 className="h3 h3--light">{t('no_buyers')}</h3>
                   )}
-                  <div className="kv"><span>{t('quantity')}</span><strong>{num(qtyQt, 1)} qt</strong></div>
-                  <div className="kv"><span>{t('rate')}</span><strong>{inr(ratePerKg * 100)} / qt</strong></div>
+                  <div className="kv"><span>{t('quantity')}</span><strong>{num(qtyQt, 1)} qtl</strong></div>
+                  <div className="kv"><span>{t('rate')}</span><strong>{inr(ratePerKg * 100)} / qtl</strong></div>
                   <div className="kv kv--total"><span>{t('est_payout')}</span><strong>{inr(ratePerKg * qtyKg)}</strong></div>
                   <button type="button" className="btn btn-amber btn-block btn-lg" onClick={schedulePickup} disabled={busy || !canSell}>
                     <Icon name="truck" size={18} /> {busy ? t('scheduling') : t('schedule_pickup')}
@@ -490,7 +489,7 @@ export default function Market() {
                     <li key={p.id}>
                       <div>
                         <strong>{p.buyerName}</strong>
-                        <small>{num((p.qtyKg || 0) / 100, 1)} qt · {p.crop}</small>
+                        <small>{num((p.qtyKg || 0) / 100, 0)} qtl · {p.crop}</small>
                       </div>
                       <span className="order-amt">{inr(p.amount)}</span>
                     </li>

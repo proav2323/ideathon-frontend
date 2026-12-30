@@ -19,7 +19,22 @@ function sevClass(s) {
   return 'low';
 }
 
-function OutbreakMap({ clusters, selectedId, onSelect, t }) {
+function statusOf(c) {
+  const sev = sevClass(c.severity);
+  if (sev === 'high') return 'active';
+  if (sev === 'medium') return 'monitoring';
+  return 'resolved';
+}
+
+function districtOf(user) {
+  const v = user?.village ? villageByName(user.village) : null;
+  if (v && v.region.includes('Kathua')) return 'Kathua';
+  if (user?.village && /kathua|parole|barnoti|hiranagar|lakhanpur|marheen/i.test(user.village)) return 'Kathua';
+  if (v) return v.region.split(',')[0];
+  return 'Kathua';
+}
+
+function MapPanel({ clusters, selectedId, onSelect, t }) {
   const bounds = useMemo(() => {
     if (clusters.length) {
       const lats = clusters.map((c) => c.lat);
@@ -28,9 +43,8 @@ function OutbreakMap({ clusters, selectedId, onSelect, t }) {
       const maxLat = Math.max(...lats);
       const minLng = Math.min(...lngs);
       const maxLng = Math.max(...lngs);
-      const span = Math.max(maxLat - minLat, 0.08);
-      const padLat = Math.max(0.04, span * 0.35);
-      const padLng = Math.max(0.05, Math.max(maxLng - minLng, 0.08) * 0.3);
+      const padLat = Math.max(0.03, (maxLat - minLat) * 0.4);
+      const padLng = Math.max(0.04, (maxLng - minLng) * 0.4);
       return { minLat: minLat - padLat, maxLat: maxLat + padLat, minLng: minLng - padLng, maxLng: maxLng + padLng };
     }
     const c = DEFAULT_LOCATION;
@@ -38,68 +52,72 @@ function OutbreakMap({ clusters, selectedId, onSelect, t }) {
   }, [clusters]);
 
   const pos = (c) => ({
-    x: Math.min(97, Math.max(3, ((c.lng - bounds.minLng) / (bounds.maxLng - bounds.minLng)) * 100)),
-    y: Math.min(95, Math.max(5, ((bounds.maxLat - c.lat) / (bounds.maxLat - bounds.minLat)) * 100)),
+    x: Math.min(92, Math.max(8, ((c.lng - bounds.minLng) / (bounds.maxLng - bounds.minLng)) * 100)),
+    y: Math.min(88, Math.max(12, ((bounds.maxLat - c.lat) / (bounds.maxLat - bounds.minLat)) * 100)),
   });
 
   return (
-    <div className="officer-map">
-      <svg className="map-svg" viewBox="0 0 800 480" preserveAspectRatio="none" aria-hidden="true">
-        <defs>
-          <linearGradient id="om-bg" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0%" stopColor="#1b2a22" />
-            <stop offset="55%" stopColor="#132019" />
-            <stop offset="100%" stopColor="#0c1511" />
-          </linearGradient>
-          <radialGradient id="om-glow" cx="0.5" cy="0.45" r="0.6">
-            <stop offset="0%" stopColor="#3c5a45" stopOpacity="0.55" />
-            <stop offset="100%" stopColor="#3c5a45" stopOpacity="0" />
-          </radialGradient>
-        </defs>
-        <rect width="800" height="480" fill="url(#om-bg)" />
-        <rect width="800" height="480" fill="url(#om-glow)" />
-        <g stroke="#ffffff" strokeOpacity="0.05" strokeWidth="1">
-          {Array.from({ length: 15 }).map((_, i) => <line key={`v${i}`} x1={i * 57} y1="0" x2={i * 57} y2="480" />)}
-          {Array.from({ length: 9 }).map((_, i) => <line key={`h${i}`} x1="0" y1={i * 60} x2="800" y2={i * 60} />)}
-        </g>
-        <g fill="#24392c" opacity="0.85">
-          <path d="M0 360 L90 310 L170 335 L250 290 L340 330 L430 300 L520 350 L620 315 L720 355 L800 330 L800 480 L0 480 Z" />
-          <path d="M0 400 L120 365 L240 390 L360 350 L470 395 L590 360 L700 400 L800 375 L800 480 L0 480 Z" fill="#1a2c22" />
-        </g>
-        <path d="M-10 110 C 140 80, 220 160, 360 120 S 600 90, 810 140" stroke="#5f8fa3" strokeWidth="12" fill="none" opacity="0.38" />
-        <path d="M-10 260 C 120 230, 260 290, 400 250 S 640 230, 810 280" stroke="#d8c08a" strokeWidth="3" fill="none" opacity="0.28" strokeDasharray="10 8" />
-        <polygon points="0,480 0,300 120,240 260,300 180,420" fill="#1f3a2a" opacity="0.35" />
-        <polygon points="800,480 800,260 660,220 540,310 650,440" fill="#223f2e" opacity="0.35" />
-      </svg>
-
-      {clusters.map((c) => {
+    <div className="map-panel">
+      <img src="/img/gis-kathua-aerial.webp" alt="District outbreak map" />
+      {clusters.map((c, i) => {
         const p = pos(c);
         const sev = sevClass(c.severity);
-        const size = 20 + Math.min(c.cases, 24) * 2.2;
+        const size = 26 + Math.min(c.cases, 10) * 2;
         return (
           <button
             key={c.id}
             type="button"
-            className={`hotspot hotspot--${sev} ${selectedId === c.id ? 'is-selected' : ''}`}
-            style={{ left: `${p.x}%`, top: `${p.y}%`, width: size, height: size }}
+            className={`map-pin map-pin--${sev} ${selectedId === c.id ? 'is-selected' : ''}`}
+            style={{ left: `${Math.min(94, Math.max(6, p.x + (i ? (i % 2 ? 3.5 : -3.5) : 0)))}%`, top: `${p.y}%`, width: size, height: size }}
             onClick={() => onSelect(c.id)}
             title={`${c.village} · ${c.cases} ${t('cases')}`}
           >
-            <span className="hotspot-ring" />
-            <span className="hotspot-count">{c.cases}</span>
-            <span className="hotspot-label">{c.village}</span>
+            {c.cases}
           </button>
         );
       })}
-
       {!clusters.length && <div className="map-empty">{t('map_empty')}</div>}
-
+      <div className="map-zoom" aria-hidden="true"><span>+</span><span>−</span></div>
       <div className="map-legend map-legend--officer">
         <span><i className="dot dot--high" /> {t('legend_high')}</span>
         <span><i className="dot dot--medium" /> {t('legend_medium')}</span>
         <span><i className="dot dot--low" /> {t('legend_low')}</span>
-        <span className="map-hint">{t('map_hint')}</span>
       </div>
+      <div className="map-credit">CropCycle GIS · {clusters.length} clusters</div>
+    </div>
+  );
+}
+
+function BarChart({ groups, legend }) {
+  const max = Math.max(1, ...groups.flatMap((g) => g.bars.map((b) => b.value)));
+  const ticks = [max, Math.round(max * 0.66), Math.round(max * 0.33), 0];
+  return (
+    <div className="chart-wrap">
+      <div className="chart-inner">
+        <div className="bar-chart">
+          <div className="chart-grid-lines">{[0, 1, 2, 3].map((i) => <i key={i} />)}</div>
+          {groups.map((g) => (
+            <div key={g.label} className="bar-group" style={{ flexDirection: 'column', justifyContent: 'flex-end', gap: 0 }}>
+              <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'center', gap: 8, height: '100%', width: '100%' }}>
+                {g.bars.map((b) => (
+                  <div key={b.label} className="bar-col" title={`${b.label}: ${b.value}`}>
+                    <div className={`bar ${b.amber ? 'bar--amber' : ''}`} style={{ height: `${Math.max(1, (b.value / max) * 100)}%` }} />
+                  </div>
+                ))}
+              </div>
+              <div className="bar-label" style={{ position: 'absolute', bottom: -22 }}>{g.label}</div>
+            </div>
+          ))}
+        </div>
+        <div style={{ height: 26 }} />
+        {legend ? (
+          <div className="chart-legend">
+            <span><i /> {legend[0]}</span>
+            <span><i className="amber" /> {legend[1]}</span>
+          </div>
+        ) : null}
+      </div>
+      <div className="chart-y" style={{ left: 30 }}>{ticks.map((v, i) => <span key={i}>{v}</span>)}</div>
     </div>
   );
 }
@@ -110,7 +128,9 @@ export default function Officer({ publicView = false }) {
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const tabParam = params.get('tab');
-  const tab = publicView ? (tabParam === 'alerts' ? 'alerts' : 'map') : tabParam || 'map';
+  const isOfficer = user?.role === 'officer';
+  const tab = publicView ? 'outbreaks' : (tabParam === 'outbreaks' || tabParam === 'subsidies' ? tabParam : (isOfficer ? (tabParam || 'hq') : tabParam === 'hq' ? 'hq' : (tabParam || 'hq')));
+  const district = districtOf(user);
 
   const [stats, setStats] = useState(null);
   const [clusters, setClusters] = useState([]);
@@ -123,9 +143,8 @@ export default function Officer({ publicView = false }) {
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const [advForm, setAdvForm] = useState({
-    title: '', issue: '', crop: 'wheat', severity: 'medium', village: '', radius: 10, message: '',
-  });
+  const [advForm, setAdvForm] = useState({ title: '', issue: '', crop: 'wheat', severity: 'medium', village: '', radius: 10, message: '' });
+  const [markForm, setMarkForm] = useState({ issue: 'Fall Armyworm', crop: 'maize', severity: 'medium', village: '', notes: '' });
 
   const loadCore = useCallback(() => {
     Promise.allSettled([
@@ -180,7 +199,7 @@ export default function Officer({ publicView = false }) {
     e.preventDefault();
     setError('');
     setNotice('');
-    if (!user || user.role !== 'officer') {
+    if (!isOfficer) {
       setError(t('officer_only'));
       return;
     }
@@ -216,211 +235,314 @@ export default function Officer({ publicView = false }) {
     }
   }
 
-  const allowedTabs = publicView ? ['map', 'alerts'] : ['map', 'alerts', 'supply', 'directory'];
-  const tabItems = [
-    { id: 'map', label: t('heatmap'), icon: 'map' },
-    { id: 'alerts', label: t('village_alerts'), icon: 'alert' },
-    { id: 'supply', label: t('supply_chain'), icon: 'truck' },
-    { id: 'directory', label: t('directory'), icon: 'grid' },
-  ].filter((x) => allowedTabs.includes(x.id));
+  async function markOutbreak(e) {
+    e.preventDefault();
+    setError('');
+    setNotice('');
+    if (!isOfficer) {
+      setError(t('officer_only'));
+      return;
+    }
+    if (!markForm.issue.trim() || !markForm.village) {
+      setError('Add the disease and the village.');
+      return;
+    }
+    setBusy(true);
+    try {
+      const token = await getToken();
+      const v = villageByName(markForm.village) || DEFAULT_LOCATION;
+      const note = markForm.notes.trim() || `${markForm.issue} reported in ${markForm.village}. Scout the cluster and follow containment guidance.`;
+      await createAdvisory(token, {
+        title: `Outbreak alert: ${markForm.issue.trim()}`,
+        issue_name: markForm.issue.trim(),
+        crop_type: markForm.crop,
+        severity: markForm.severity,
+        village: markForm.village,
+        radius_km: 5,
+        latitude: v.lat,
+        longitude: v.lng,
+        message: { en: note, hi: note, pa: note, do: note },
+      });
+      setNotice('Outbreak marked and alert sent.');
+      setMarkForm({ ...markForm, notes: '' });
+      loadCore();
+    } catch (err) {
+      setError(err?.message || 'Could not mark the outbreak.');
+    } finally {
+      setBusy(false);
+    }
+  }
 
-  const canBroadcast = user?.role === 'officer';
+  function exportCsv() {
+    const rows = [['type', 'name', 'village', 'crop', 'status', 'quantity_qtl']];
+    residues.forEach((r) => rows.push([
+      'residue', r.id || '', r.village || '', r.crop_type || '', r.health_status || '',
+      String(Math.round(((Number(r.quantity_kg) || 0) / 100) * 10) / 10),
+    ]));
+    clusters.forEach((c) => rows.push(['outbreak', c.issue || '', c.village || '', '', statusOf(c), String(c.cases || 0)]));
+    const csv = rows.map((r) => r.map((x) => `"${String(x).replace(/"/g, '""')}"`).join(',')).join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `cropcycle-${district.toLowerCase()}-office.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  const statusQt = useMemo(() => {
+    let clean = 0;
+    let contam = 0;
+    residues.forEach((r) => {
+      const q = (Number(r.quantity_kg) || 0) / 100;
+      if (String(r.health_status || '').toLowerCase().includes('clean')) clean += q; else contam += q;
+    });
+    return { clean: Math.round(clean), contam: Math.round(contam) };
+  }, [residues]);
+
+  const villageQt = useMemo(() => {
+    const map = new Map();
+    residues.forEach((r) => {
+      const key = (r.village || villageLabel(r) || 'Other').split(',')[0].trim();
+      const g = map.get(key) || { clean: 0, contam: 0 };
+      const q = (Number(r.quantity_kg) || 0) / 100;
+      if (String(r.health_status || '').toLowerCase().includes('clean')) g.clean += q; else g.contam += q;
+      map.set(key, g);
+    });
+    return [...map.entries()].slice(0, 4).map(([label, g]) => ({
+      label, bars: [{ label: 'Clean', value: Math.round(g.clean) }, { label: 'Contaminated', value: Math.round(g.contam), amber: true }],
+    }));
+  }, [residues]);
+
+  function villageLabel(r) {
+    const f = farms.find((x) => x.id === r.farm_id);
+    return f?.village || f?.name || '';
+  }
+
+  const counts = useMemo(() => {
+    const c = { active: 0, monitoring: 0, resolved: 0 };
+    clusters.forEach((x) => { c[statusOf(x)] += 1; });
+    if (!clusters.length) {
+      advisories.forEach((a) => {
+        const s = sevClass(a.severity);
+        if (s === 'high') c.active += 1; else if (s === 'medium') c.monitoring += 1; else c.resolved += 1;
+      });
+    }
+    return c;
+  }, [clusters, advisories]);
+
+  const activity = useMemo(() => {
+    const list = [];
+    clusters.forEach((c) => list.push({
+      title: `${titleCase(c.severity)}-severity ${c.issue} alert marked`,
+      sub: `${c.village} · ${c.cases} ${t('cases')}`,
+      date: c.date ? String(c.date).slice(0, 10) : new Date().toISOString().slice(0, 10),
+    }));
+    advisories.slice(0, 6).forEach((a) => list.push({
+      title: `Advisory published: ${a.title || a.issue_name || 'Village advisory'}`,
+      sub: `${a.village || district} · ${titleCase(a.severity || 'medium')}`,
+      date: a.created_at ? String(a.created_at).slice(0, 10) : '',
+    }));
+    residues.slice(0, 4).forEach((r) => list.push({
+      title: `Residue lot listed for ${CROP_NAME(r.crop_type, 'en')}`,
+      sub: `${r.village || villageLabel(r) || district} · ${String(r.health_status || 'clean')}`,
+      date: r.created_at ? String(r.created_at).slice(0, 10) : '',
+    }));
+    return list.slice(0, 6);
+  }, [clusters, advisories, residues, farms, district, t]);
+
+  const tabItems = publicView
+    ? [{ id: 'outbreaks', label: t('office_outbreaks'), icon: 'alert' }]
+    : [
+        { id: 'hq', label: t('office_hq'), icon: 'grid' },
+        { id: 'outbreaks', label: t('office_outbreaks'), icon: 'alert' },
+        { id: 'subsidies', label: t('office_subsidies'), icon: 'megaphone' },
+      ];
+
+  const pageTitle = tab === 'hq' ? `${district} District Office HQ` : tab === 'outbreaks' ? `${district} ${t('office_outbreak_map')}` : `${district} ${t('office_subsidies')}`;
+  const subName = user?.name || 'District Officer';
 
   return (
     <div className="officer-shell">
-      <aside className="officer-side">
-        <div className="officer-brand">
-          <span className="brand-name">CropCycle AI</span>
-          <small>{t('hub_officer')} · District Command</small>
-        </div>
-        <nav className="officer-nav">
-          {tabItems.map((it) => (
-            <button key={it.id} type="button" className={`officer-nav-btn ${tab === it.id ? 'is-active' : ''}`} onClick={() => goTab(it.id)}>
-              <Icon name={it.icon} size={17} /> {it.label}
-            </button>
-          ))}
-        </nav>
-        <div className="officer-side-foot">
-          <Link to="/" className="side-link"><Icon name="arrow" size={15} /> {t('main_site')}</Link>
-          {user ? (
-            <div className="side-user">
-              <span className="side-user-ico"><Icon name="user" size={16} /></span>
-              <div>
-                <strong>{user.name}</strong>
-                <small>{titleCase(user.role)}</small>
-              </div>
-              <button type="button" className="icon-btn" title={t('sign_out')} onClick={async () => { await logout(); navigate('/'); }}>
-                <Icon name="logout" size={16} />
+      <div className="officer-bg" />
+      <header className="officer-topbar">
+        <div className="officer-topbar-inner">
+          <div className="officer-title-block">
+            <span className="brand-name">CropCycle AI · Government Officer HQ</span>
+            <small>{subName} · {t('office_assigned')}: {district}</small>
+          </div>
+          <div className="officer-top-actions">
+            <LangPills />
+            <Link to="/" className="btn btn-ghost-dark btn-sm">{t('main_site')}</Link>
+            {user ? (
+              <button type="button" className="btn btn-ghost-dark btn-sm" onClick={async () => { await logout(); navigate('/'); }}>
+                {t('sign_out')}
               </button>
-            </div>
-          ) : (
-            <Link to="/login" className="btn btn-amber btn-sm btn-block">{t('sign_in')}</Link>
-          )}
+            ) : (
+              <Link to="/login" className="btn btn-amber btn-sm">{t('sign_in')}</Link>
+            )}
+          </div>
         </div>
-      </aside>
+      </header>
 
       <div className="officer-main">
-        <div className="officer-top">
-          <div className="officer-mobile-brand brand-name">CropCycle AI</div>
-          <Link to="/" className="officer-home-link">{t('main_site')}</Link>
-          <div className="officer-tabs">
-            {tabItems.map((it) => (
-              <button key={it.id} type="button" className={`chip-btn ${tab === it.id ? 'is-active' : ''}`} onClick={() => goTab(it.id)}>
-                {it.label}
-              </button>
-            ))}
+        <div className="officer-head-row">
+          <div>
+            <h1>{pageTitle}</h1>
+            <p>{tab === 'hq' ? `Data scoped strictly to your assigned district (${district}).` : tab === 'outbreaks' ? 'Village-level clusters only.' : 'Publish advisories, subsidy notices and review district supply.'}</p>
           </div>
-          <LangPills />
+          {tab === 'hq' && (
+            <button type="button" className="btn btn-amber" onClick={exportCsv}>
+              <Icon name="download" size={16} /> {t('office_export')}
+            </button>
+          )}
         </div>
 
-        {tab === 'map' && (
-          <div className="officer-content">
-            <div className="officer-head">
-              <div>
-                <div className="eyebrow eyebrow--light">{t('hub_officer')} · GIS</div>
-                <h1 className="display display--md">{t('officer_title')}</h1>
-                <p className="page-sub">{t('officer_sub')}</p>
+        {notice && <div className="form-ok form-ok--wide"><Icon name="check" size={15} /> {notice}</div>}
+        {error && <div className="form-error form-error--wide"><Icon name="alert" size={15} /> {error}</div>}
+
+        {loading ? (
+          <div className="empty-box empty-box--dark"><span className="spinner" /> {t('loading')}</div>
+        ) : null}
+
+        {/* ---------------- OFFICE HQ ---------------- */}
+        {!loading && tab === 'hq' && (
+          <>
+            <div className="stat-row">
+              <div className="stat-card stat-card--pink"><span>{t('office_active')}</span><strong>{counts.active}</strong></div>
+              <div className="stat-card stat-card--cream"><span>{t('office_monitoring')}</span><strong>{counts.monitoring}</strong></div>
+              <div className="stat-card stat-card--green"><span>{t('office_resolved')}</span><strong>{counts.resolved}</strong></div>
+            </div>
+
+            <div className="officer-two-col">
+              <section className="chart-card">
+                <h3>{t('office_supply_status')}</h3>
+                <BarChart
+                  groups={[
+                    { label: 'Clean', bars: [{ label: 'Clean', value: statusQt.clean }] },
+                    { label: 'Contaminated', bars: [{ label: 'Contaminated', value: statusQt.contam }] },
+                  ]}
+                />
+              </section>
+              <section className="chart-card">
+                <h3>{t('office_supply_village')}</h3>
+                {villageQt.length ? (
+                  <BarChart groups={villageQt} legend={['Clean', 'Contaminated']} />
+                ) : (
+                  <p className="section-sub section-sub--dark">No residue supply listed yet.</p>
+                )}
+              </section>
+            </div>
+
+            <section className="activity-card">
+              <h3>{t('office_recent')}</h3>
+              {activity.length ? activity.map((a, i) => (
+                <div key={i} className="activity-row">
+                  <div>
+                    <strong>{a.title}</strong>
+                    <small>{a.sub}</small>
+                  </div>
+                  <time>{a.date}</time>
+                </div>
+              )) : (
+                <p className="section-sub section-sub--dark">{t('no_advisory_yet')}</p>
+              )}
+            </section>
+          </>
+        )}
+
+        {/* ---------------- OUTBREAKS ---------------- */}
+        {!loading && tab === 'outbreaks' && (
+          <div className="outbreak-grid">
+            <div>
+              <MapPanel clusters={clusters} selectedId={selectedId} onSelect={setSelectedId} t={t} />
+              <div className="outbreak-list">
+                {clusters.length ? clusters.map((c) => {
+                  const st = statusOf(c);
+                  const sev = sevClass(c.severity);
+                  const cropLabel = CROP_NAME(c.crop_type || 'maize', lang);
+                  return (
+                    <article key={c.id} className={`outbreak-card ${selectedId === c.id ? 'is-selected' : ''}`} onClick={() => setSelectedId(c.id)}>
+                      <div className="outbreak-card-top">
+                        <div>
+                          <h3>{c.issue} · {cropLabel}</h3>
+                          <div className="alert-meta">{c.village}, {district} · Severity: {sev} · Status: {st}</div>
+                        </div>
+                        <span className={`pill pill--${sev === 'high' ? 'red' : sev === 'medium' ? 'amber' : 'green'}`}>{st === 'active' ? t('office_active') : st === 'monitoring' ? t('office_monitoring') : t('office_resolved')}</span>
+                      </div>
+                      <p>Cluster spotted across {c.cases} plot{c.cases === 1 ? '' : 's'} near the village belt; field scouting and containment guidance advised.</p>
+                      {isOfficer ? (
+                        <div className="btn-row">
+                          <button type="button" className="btn btn-outline-dark btn-sm" onClick={(e) => { e.stopPropagation(); setMarkForm({ ...markForm, issue: c.issue, crop: c.crop_type || 'maize', severity: sev, village: c.village }); }}>Edit</button>
+                          <button type="button" className="btn btn-green btn-sm" onClick={(e) => { e.stopPropagation(); goTab('subsidies'); }}>{t('office_mark')}</button>
+                        </div>
+                      ) : null}
+                    </article>
+                  );
+                }) : (
+                  <div className="empty-box empty-box--dark">{t('no_clusters')}</div>
+                )}
               </div>
             </div>
 
-            {loading ? (
-              <div className="empty-box empty-box--dark"><span className="spinner" /> {t('loading')}</div>
-            ) : (
-              <div className="officer-grid">
-                <div className="officer-map-col">
-                  <OutbreakMap clusters={clusters} selectedId={selectedId} onSelect={setSelectedId} t={t} />
-                  {selected && (
-                    <div className="card card--cream cluster-detail">
-                      <div className="card-head">
-                        <div>
-                          <div className="eyebrow">{t('cluster_table')}</div>
-                          <h3 className="h3">{selected.village}</h3>
-                        </div>
-                        <span className={`pill pill--${sevClass(selected.severity) === 'high' ? 'red' : sevClass(selected.severity) === 'medium' ? 'amber' : 'green'}`}>
-                          {titleCase(selected.severity)}
-                        </span>
+            <div className="outbreak-side">
+              {!publicView && (
+                <section className="panel-soft">
+                  <h3>{t('office_mark_title')}</h3>
+                  {!isOfficer && <div className="callout callout--amber callout--sm" style={{ marginTop: 8 }}><Icon name="alert" size={16} /><div>{t('officer_only')}</div></div>}
+                  <form onSubmit={markOutbreak}>
+                    <label className="field-label" htmlFor="mk-issue">{t('office_disease')}</label>
+                    <input id="mk-issue" className="input" value={markForm.issue} onChange={(e) => setMarkForm({ ...markForm, issue: e.target.value })} placeholder="Fall Armyworm" />
+                    <label className="field-label" htmlFor="mk-crop">{t('office_affected_crop')}</label>
+                    <select id="mk-crop" className="input" value={markForm.crop} onChange={(e) => setMarkForm({ ...markForm, crop: e.target.value })}>
+                      {CROPS.filter((c) => c.id !== 'weed').map((c) => <option key={c.id} value={c.id}>{c.name[lang] || c.name.en}</option>)}
+                    </select>
+                    <div className="form-grid-2">
+                      <div>
+                        <label className="field-label" htmlFor="mk-sev">{t('office_severity')}</label>
+                        <select id="mk-sev" className="input" value={markForm.severity} onChange={(e) => setMarkForm({ ...markForm, severity: e.target.value })}>
+                          <option value="low">{t('legend_low')}</option>
+                          <option value="medium">{t('legend_medium')}</option>
+                          <option value="high">{t('legend_high')}</option>
+                        </select>
                       </div>
-                      <div className="profile-grid">
-                        <div><span className="mini-label">{t('cluster_issue')}</span><strong>{selected.issue}</strong></div>
-                        <div><span className="mini-label">{t('cluster_cases')}</span><strong>{selected.cases}</strong></div>
-                        <div><span className="mini-label">{t('adv_radius')}</span><strong>{num(selected.radiusKm, 0)} km</strong></div>
-                        <div><span className="mini-label">GPS</span><strong>{selected.lat.toFixed(3)}, {selected.lng.toFixed(3)}</strong></div>
+                      <div>
+                        <label className="field-label" htmlFor="mk-village">{t('office_village_area')}</label>
+                        <select id="mk-village" className="input" value={markForm.village} onChange={(e) => setMarkForm({ ...markForm, village: e.target.value })}>
+                          <option value="">—</option>
+                          {VILLAGES.map((v) => <option key={v.id} value={v.name}>{v.name}</option>)}
+                        </select>
                       </div>
                     </div>
-                  )}
+                    <label className="field-label" htmlFor="mk-notes">{t('office_notes')}</label>
+                    <textarea id="mk-notes" className="input textarea" rows={3} value={markForm.notes} onChange={(e) => setMarkForm({ ...markForm, notes: e.target.value })} placeholder={t('office_notes_ph')} />
+                    <button type="submit" className="btn btn-amber btn-block" disabled={busy || !isOfficer}>
+                      {busy ? t('broadcasting') : t('office_mark')}
+                    </button>
+                  </form>
+                </section>
+              )}
 
-                  <section className="card card--dark table-card">
-                    <h3 className="h3 h3--light">{t('cluster_table')}</h3>
-                    {clusters.length ? (
-                      <div className="table-scroll">
-                        <table className="data-table data-table--dark">
-                          <thead>
-                            <tr><th>{t('cluster_village')}</th><th>{t('cluster_issue')}</th><th>{t('cluster_cases')}</th><th>{t('adv_severity')}</th></tr>
-                          </thead>
-                          <tbody>
-                            {clusters.map((c) => (
-                              <tr key={c.id} onClick={() => setSelectedId(c.id)} className={selectedId === c.id ? 'is-selected' : ''}>
-                                <td>{c.village}</td>
-                                <td>{c.issue}</td>
-                                <td>{c.cases}</td>
-                                <td><span className={`pill pill--${sevClass(c.severity) === 'high' ? 'red' : sevClass(c.severity) === 'medium' ? 'amber' : 'green'}`}>{titleCase(c.severity)}</span></td>
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
-                      </div>
-                    ) : (
-                      <p className="section-sub section-sub--light">{t('no_clusters')}</p>
-                    )}
-                  </section>
-                </div>
-
-                <div className="officer-side-col">
-                  <section className="card card--dark telemetry-card">
-                    <div className="eyebrow eyebrow--light">{t('district_telemetry')}</div>
-                    <div className="telemetry-grid">
-                      <div className="telemetry-tile"><span>{t('stat_farms')}</span><strong>{stats?.total_farms ?? 0}</strong></div>
-                      <div className="telemetry-tile"><span>{t('stat_scans')}</span><strong>{stats?.total_scans ?? 0}</strong></div>
-                      <div className="telemetry-tile telemetry-tile--ok"><span>{t('stat_clean')}</span><strong>{stats?.clean_scans ?? 0}</strong></div>
-                      <div className="telemetry-tile telemetry-tile--bad"><span>{t('stat_contaminated')}</span><strong>{stats?.contaminated_scans ?? 0}</strong></div>
-                      <div className="telemetry-tile"><span>{t('stat_invasive')}</span><strong>{stats?.invasive_alerts ?? 0}</strong></div>
-                      <div className="telemetry-tile"><span>{t('stat_advisories')}</span><strong>{stats?.active_advisories ?? 0}</strong></div>
-                      <div className="telemetry-tile telemetry-tile--wide"><span>{t('stat_routed')}</span><strong>{num(stats?.residue_kg_routed?.total_kg ?? 0, 0)} kg</strong></div>
-                      <div className="telemetry-tile telemetry-tile--wide"><span>{t('stat_co2')}</span><strong>{num(stats?.estimated_co2e_saved_kg ?? 0, 1)} kg</strong></div>
-                    </div>
-                  </section>
-
-                  <section className="card card--cream advisory-form-card">
-                    <div className="eyebrow">{t('broadcast_title')}</div>
-                    <p className="section-sub section-sub--dark">{t('broadcast_sub')}</p>
-                    {!canBroadcast && <div className="callout callout--amber callout--sm"><Icon name="alert" size={16} /><div>{t('officer_only')}</div></div>}
-                    <form onSubmit={broadcast}>
-                      <label className="field-label" htmlFor="adv-tpl">Template</label>
-                      <select id="adv-tpl" className="input" defaultValue="" onChange={pickTemplate}>
-                        <option value="">—</option>
-                        {ADVISORY_TEMPLATES.map((x) => <option key={x.id} value={x.id}>{x.title}</option>)}
-                      </select>
-                      <label className="field-label" htmlFor="adv-title">{t('adv_title')}</label>
-                      <input id="adv-title" className="input" value={advForm.title} onChange={(e) => setAdvForm({ ...advForm, title: e.target.value })} placeholder={t('adv_title')} />
-                      <div className="form-grid-2">
-                        <div>
-                          <label className="field-label" htmlFor="adv-issue">{t('issue_name')}</label>
-                          <input id="adv-issue" className="input" value={advForm.issue} onChange={(e) => setAdvForm({ ...advForm, issue: e.target.value })} placeholder={t('issue_name')} />
-                        </div>
-                        <div>
-                          <label className="field-label" htmlFor="adv-crop">{t('adv_crop')}</label>
-                          <select id="adv-crop" className="input" value={advForm.crop} onChange={(e) => setAdvForm({ ...advForm, crop: e.target.value })}>
-                            {CROPS.filter((c) => c.id !== 'weed').map((c) => <option key={c.id} value={c.id}>{c.name[lang] || c.name.en}</option>)}
-                          </select>
-                        </div>
-                        <div>
-                          <label className="field-label" htmlFor="adv-village">{t('adv_village')}</label>
-                          <select id="adv-village" className="input" value={advForm.village} onChange={(e) => setAdvForm({ ...advForm, village: e.target.value })}>
-                            <option value="">—</option>
-                            {VILLAGES.map((v) => <option key={v.id} value={v.name}>{v.name}</option>)}
-                          </select>
-                        </div>
-                        <div>
-                          <label className="field-label" htmlFor="adv-sev">{t('adv_severity')}</label>
-                          <select id="adv-sev" className="input" value={advForm.severity} onChange={(e) => setAdvForm({ ...advForm, severity: e.target.value })}>
-                            <option value="low">{t('legend_low')}</option>
-                            <option value="medium">{t('legend_medium')}</option>
-                            <option value="high">{t('legend_high')}</option>
-                          </select>
-                        </div>
-                        <div>
-                          <label className="field-label" htmlFor="adv-radius">{t('adv_radius')}</label>
-                          <input id="adv-radius" className="input" type="number" min="1" max="100" value={advForm.radius} onChange={(e) => setAdvForm({ ...advForm, radius: e.target.value })} />
-                        </div>
-                      </div>
-                      <label className="field-label" htmlFor="adv-msg">{t('adv_message')}</label>
-                      <textarea id="adv-msg" className="input textarea" rows={3} value={advForm.message} onChange={(e) => setAdvForm({ ...advForm, message: e.target.value })} />
-                      {error && <div className="form-error"><Icon name="alert" size={15} /> {error}</div>}
-                      {notice && <div className="form-ok"><Icon name="check" size={15} /> {notice}</div>}
-                      <button type="submit" className="btn btn-amber btn-block" disabled={busy || !canBroadcast}>
-                        <Icon name="alert" size={16} /> {busy ? t('broadcasting') : t('broadcast_btn')}
-                      </button>
-                    </form>
-                  </section>
-                </div>
-              </div>
-            )}
+              {selected && (
+                <section className="panel-soft">
+                  <h3>{selected.village}</h3>
+                  <div className="profile-grid">
+                    <div><span className="mini-label">{t('cluster_issue')}</span><strong>{selected.issue}</strong></div>
+                    <div><span className="mini-label">{t('cluster_cases')}</span><strong>{selected.cases}</strong></div>
+                    <div><span className="mini-label">{t('adv_radius')}</span><strong>{num(selected.radiusKm, 0)} km</strong></div>
+                    <div><span className="mini-label">GPS</span><strong>{selected.lat.toFixed(3)}, {selected.lng.toFixed(3)}</strong></div>
+                  </div>
+                </section>
+              )}
+            </div>
           </div>
         )}
 
-        {tab === 'alerts' && (
-          <div className="officer-content">
-            <div className="officer-head">
+        {/* ---------------- SUBSIDIES & ADVISORIES ---------------- */}
+        {!loading && tab === 'subsidies' && (
+          <>
+            <div className="outbreak-grid">
               <div>
-                <div className="eyebrow eyebrow--light">{t('hub_officer')} · {t('village_alerts')}</div>
-                <h1 className="display display--md">{t('alerts_title')}</h1>
-                <p className="page-sub">{t('audio_sub')}</p>
-              </div>
-            </div>
-            {notice && <div className="form-ok form-ok--wide"><Icon name="check" size={15} /> {notice}</div>}
-            {error && <div className="form-error form-error--wide"><Icon name="alert" size={15} /> {error}</div>}
-            <div className="officer-grid">
-              <div className="officer-map-col">
                 {advisories.length ? (
                   <div className="grid-2">
                     {advisories.map((a) => <AdvisoryCard key={a.id} adv={a} lang={lang} />)}
@@ -428,151 +550,135 @@ export default function Officer({ publicView = false }) {
                 ) : (
                   <div className="empty-box empty-box--dark">{t('no_advisory_yet')}</div>
                 )}
+
+                <div className="panel-soft table-card">
+                  <h3>{t('supply_title')} ({residues.length})</h3>
+                  {residues.length ? (
+                    <div className="table-scroll">
+                      <table className="data-table">
+                        <thead><tr><th>{t('crop_type')}</th><th>{t('village_label')}</th><th>{t('quantity')}</th><th>{t('rate')}</th><th>{t('health_status')}</th></tr></thead>
+                        <tbody>
+                          {residues.map((r) => {
+                            const clean = String(r.health_status || '').toLowerCase().includes('clean');
+                            return (
+                              <tr key={r.id}>
+                                <td>{CROP_NAME(r.crop_type, lang)}</td>
+                                <td>{r.village || villageLabel(r) || '—'}</td>
+                                <td>{num((Number(r.quantity_kg) || 0) / 100, 1)} qt</td>
+                                <td>{inr((Number(r.estimated_price_per_kg) || 0) * 100)}{t('per_qtl')}</td>
+                                <td><span className={`pill ${clean ? 'pill--green' : 'pill--red'}`}>{clean ? t('clean') : t('contaminated')}</span></td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  ) : (
+                    <p className="section-sub section-sub--dark">{t('no_supply')}</p>
+                  )}
+                </div>
               </div>
-              <div className="officer-side-col">
-                <section className="card card--cream advisory-form-card">
-                  <div className="eyebrow">{t('broadcast_title')}</div>
-                  <p className="section-sub section-sub--dark">{t('broadcast_sub')}</p>
-                  {!canBroadcast && <div className="callout callout--amber callout--sm"><Icon name="alert" size={16} /><div>{t('officer_only')}</div></div>}
+
+              <div className="outbreak-side">
+                <section className="panel-soft">
+                  <h3>{t('broadcast_title')}</h3>
+                  <p className="section-sub section-sub--dark" style={{ fontSize: 12.5 }}>{t('broadcast_sub')}</p>
+                  {!isOfficer && <div className="callout callout--amber callout--sm"><Icon name="alert" size={16} /><div>{t('officer_only')}</div></div>}
                   <form onSubmit={broadcast}>
-                    <label className="field-label" htmlFor="adv2-title">{t('adv_title')}</label>
-                    <input id="adv2-title" className="input" value={advForm.title} onChange={(e) => setAdvForm({ ...advForm, title: e.target.value })} />
+                    <label className="field-label" htmlFor="adv-tpl">Template</label>
+                    <select id="adv-tpl" className="input" defaultValue="" onChange={pickTemplate}>
+                      <option value="">—</option>
+                      {ADVISORY_TEMPLATES.map((x) => <option key={x.id} value={x.id}>{x.title}</option>)}
+                    </select>
+                    <label className="field-label" htmlFor="adv-title">{t('adv_title')}</label>
+                    <input id="adv-title" className="input" value={advForm.title} onChange={(e) => setAdvForm({ ...advForm, title: e.target.value })} placeholder={t('adv_title')} />
                     <div className="form-grid-2">
                       <div>
-                        <label className="field-label" htmlFor="adv2-issue">{t('issue_name')}</label>
-                        <input id="adv2-issue" className="input" value={advForm.issue} onChange={(e) => setAdvForm({ ...advForm, issue: e.target.value })} />
+                        <label className="field-label" htmlFor="adv-issue">{t('issue_name')}</label>
+                        <input id="adv-issue" className="input" value={advForm.issue} onChange={(e) => setAdvForm({ ...advForm, issue: e.target.value })} placeholder={t('issue_name')} />
                       </div>
                       <div>
-                        <label className="field-label" htmlFor="adv2-crop">{t('adv_crop')}</label>
-                        <select id="adv2-crop" className="input" value={advForm.crop} onChange={(e) => setAdvForm({ ...advForm, crop: e.target.value })}>
+                        <label className="field-label" htmlFor="adv-crop">{t('adv_crop')}</label>
+                        <select id="adv-crop" className="input" value={advForm.crop} onChange={(e) => setAdvForm({ ...advForm, crop: e.target.value })}>
                           {CROPS.filter((c) => c.id !== 'weed').map((c) => <option key={c.id} value={c.id}>{c.name[lang] || c.name.en}</option>)}
                         </select>
                       </div>
                       <div>
-                        <label className="field-label" htmlFor="adv2-village">{t('adv_village')}</label>
-                        <select id="adv2-village" className="input" value={advForm.village} onChange={(e) => setAdvForm({ ...advForm, village: e.target.value })}>
+                        <label className="field-label" htmlFor="adv-village">{t('adv_village')}</label>
+                        <select id="adv-village" className="input" value={advForm.village} onChange={(e) => setAdvForm({ ...advForm, village: e.target.value })}>
                           <option value="">—</option>
                           {VILLAGES.map((v) => <option key={v.id} value={v.name}>{v.name}</option>)}
                         </select>
                       </div>
                       <div>
-                        <label className="field-label" htmlFor="adv2-sev">{t('adv_severity')}</label>
-                        <select id="adv2-sev" className="input" value={advForm.severity} onChange={(e) => setAdvForm({ ...advForm, severity: e.target.value })}>
+                        <label className="field-label" htmlFor="adv-sev">{t('adv_severity')}</label>
+                        <select id="adv-sev" className="input" value={advForm.severity} onChange={(e) => setAdvForm({ ...advForm, severity: e.target.value })}>
                           <option value="low">{t('legend_low')}</option>
                           <option value="medium">{t('legend_medium')}</option>
                           <option value="high">{t('legend_high')}</option>
                         </select>
                       </div>
                     </div>
-                    <label className="field-label" htmlFor="adv2-msg">{t('adv_message')}</label>
-                    <textarea id="adv2-msg" className="input textarea" rows={3} value={advForm.message} onChange={(e) => setAdvForm({ ...advForm, message: e.target.value })} />
-                    <button type="submit" className="btn btn-amber btn-block" disabled={busy || !canBroadcast}>
-                      <Icon name="alert" size={16} /> {busy ? t('broadcasting') : t('broadcast_btn')}
+                    <label className="field-label" htmlFor="adv-msg">{t('adv_message')}</label>
+                    <textarea id="adv-msg" className="input textarea" rows={3} value={advForm.message} onChange={(e) => setAdvForm({ ...advForm, message: e.target.value })} />
+                    <button type="submit" className="btn btn-amber btn-block" disabled={busy || !isOfficer}>
+                      <Icon name="megaphone" size={16} /> {busy ? t('broadcasting') : t('broadcast_btn')}
                     </button>
                   </form>
                 </section>
               </div>
             </div>
-          </div>
-        )}
 
-        {tab === 'supply' && (
-          <div className="officer-content">
-            <div className="officer-head">
-              <div>
-                <div className="eyebrow eyebrow--light">{t('hub_officer')} · {t('supply_chain')}</div>
-                <h1 className="display display--md">{t('supply_title')}</h1>
-                <p className="page-sub">{t('supply_sub')}</p>
-              </div>
-            </div>
-            {residues.length ? (
-              <div className="residue-grid">
-                {residues.map((r) => {
-                  const clean = String(r.health_status || '').toLowerCase().includes('clean');
-                  return (
-                    <article key={r.id} className="residue-card card card--cream">
-                      <div className="residue-head">
-                        <h3 className="h3">{CROP_NAME(r.crop_type, lang)}</h3>
-                        <span className={`pill ${clean ? 'pill--green' : 'pill--red'}`}>{clean ? t('clean') : t('contaminated')}</span>
-                      </div>
-                      <div className="residue-sub">{r.village || '—'} · {titleCase(r.status || 'available')}</div>
-                      <div className="residue-stats">
-                        <div><span className="mini-label">{t('quantity')}</span><strong>{num((Number(r.quantity_kg) || 0) / 100, 1)} qt</strong></div>
-                        <div><span className="mini-label">{t('rate')}</span><strong>{inr((Number(r.estimated_price_per_kg) || 0) * 100)}{t('per_qtl')}</strong></div>
-                      </div>
-                      <p className="residue-note">
-                        {t('allowed_outlets')}: {(r.allowed_outlets || []).length ? r.allowed_outlets.map(titleCase).join(', ') : '—'}
-                        {(r.blocked_outlets || []).length ? ` · ${t('blocked_outlets')}: ${r.blocked_outlets.map(titleCase).join(', ')}` : ''}
-                      </p>
-                      <div className="residue-sub">{formatDate(r.availability_date, lang)}</div>
-                    </article>
-                  );
-                })}
-              </div>
-            ) : (
-              <div className="empty-box empty-box--dark">{t('no_supply')}</div>
-            )}
-          </div>
-        )}
-
-        {tab === 'directory' && (
-          <div className="officer-content">
-            <div className="officer-head">
-              <div>
-                <div className="eyebrow eyebrow--light">{t('hub_officer')} · {t('directory')}</div>
-                <h1 className="display display--md">{t('directory_title')}</h1>
-                <p className="page-sub">{t('officer_sub')}</p>
-              </div>
-            </div>
-            <div className="officer-grid">
-              <div className="officer-map-col">
-                <section className="card card--dark table-card">
-                  <h3 className="h3 h3--light">{t('my_farms')} ({farms.length})</h3>
+            <section className="panel-soft table-card">
+              <h3>{t('directory_title')}</h3>
+              <div className="outbreak-grid" style={{ gridTemplateColumns: '1fr 1fr', gap: 18 }}>
+                <div>
+                  <div className="mini-label">{t('my_farms')} ({farms.length})</div>
                   {farms.length ? (
                     <div className="table-scroll">
-                      <table className="data-table data-table--dark">
-                        <thead><tr><th>{t('farm')}</th><th>{t('village_label')}</th><th>{t('crops_label')}</th><th>{t('area')}</th></tr></thead>
+                      <table className="data-table">
+                        <thead><tr><th>{t('farm')}</th><th>{t('village_label')}</th><th>{t('crops_label')}</th></tr></thead>
                         <tbody>
                           {farms.map((f) => (
-                            <tr key={f.id}>
-                              <td>{f.name || '—'}</td>
-                              <td>{f.village || '—'}</td>
-                              <td>{CROP_NAME(f.crop_type, lang)}</td>
-                              <td>{num(f.area, 1)} ac</td>
-                            </tr>
+                            <tr key={f.id}><td>{f.name || '—'}</td><td>{f.village || '—'}</td><td>{CROP_NAME(f.crop_type, lang)}</td></tr>
                           ))}
                         </tbody>
                       </table>
                     </div>
-                  ) : (
-                    <p className="section-sub section-sub--light">{t('no_directory')}</p>
-                  )}
-                </section>
-              </div>
-              <div className="officer-side-col">
-                <section className="card card--dark table-card">
-                  <h3 className="h3 h3--light">{t('registered_buyers')} ({buyers.length})</h3>
+                  ) : <p className="section-sub section-sub--dark">{t('no_directory')}</p>}
+                </div>
+                <div>
+                  <div className="mini-label">{t('registered_buyers')} ({buyers.length})</div>
                   {buyers.length ? (
-                    <ul className="dir-list">
-                      {buyers.map((b) => (
-                        <li key={b.id}>
-                          <div>
-                            <strong>{b.name}</strong>
-                            <small>{buyerTypeLabel(b.buyer_type)} · {b.address || '—'}</small>
-                          </div>
-                          <span className="meta">{inr((Number(b.price_per_kg) || 0) * 100)}{t('per_qtl')}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  ) : (
-                    <p className="section-sub section-sub--light">{t('no_buyers')}</p>
-                  )}
-                </section>
+                    <div className="table-scroll">
+                      <table className="data-table">
+                        <thead><tr><th>{t('buyer_name')}</th><th>{t('buyer_type')}</th><th>{t('price_per_kg')}</th></tr></thead>
+                        <tbody>
+                          {buyers.map((b) => (
+                            <tr key={b.id}><td>{b.name}</td><td>{buyerTypeLabel(b.buyer_type)}</td><td>{inr((Number(b.price_per_kg) || 0) * 100)}{t('per_qtl')}</td></tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  ) : <p className="section-sub section-sub--dark">{t('no_buyers')}</p>}
+                </div>
               </div>
-            </div>
-          </div>
+            </section>
+          </>
         )}
       </div>
+
+      <nav className="officer-tabs-bar" aria-label="Officer sections">
+        {tabItems.map((it) => (
+          <button key={it.id} type="button" className={`officer-tab ${tab === it.id ? 'is-active' : ''}`} onClick={() => goTab(it.id)}>
+            <span className="officer-tab-ico">
+              <Icon name={it.icon} size={19} />
+              {it.id === 'outbreaks' && clusters.length ? <span className="bnav-badge">{clusters.length}</span> : null}
+            </span>
+            {it.label}
+          </button>
+        ))}
+      </nav>
     </div>
   );
 }
