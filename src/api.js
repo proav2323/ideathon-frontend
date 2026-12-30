@@ -69,36 +69,6 @@ export function mediaUrl(url) {
 
 /* ---------------- Users & auth ---------------- */
 
-export async function verifyPhoneToken(token) {
-  let data;
-  try {
-    data = await request('/users/verify', { method: 'POST', body: { token } });
-  } catch (err) {
-    if (err.status === 404) return { exists: false, user: null };
-    throw err;
-  }
-  const d = data && typeof data === 'object' ? data : {};
-  const flatUser = d.role && (d.phone || d.name) ? d : null;
-  const user =
-    d.user ?? d.user_data ?? d.data?.user ?? (d.id ? d : d.data?.id ? d.data : null) ?? flatUser;
-  let exists =
-    d.exists ?? d.registered ?? d.is_registered ?? d.found ?? d.has_account ?? d.user_exists ?? d.status;
-  if (typeof exists === 'string') {
-    const low = exists.toLowerCase();
-    if (['exists', 'existing', 'registered', 'true', 'found', 'ok', 'success', 'yes'].includes(low)) exists = true;
-    else if (['not_found', 'not found', 'new', 'unregistered', 'false', 'no'].includes(low)) exists = false;
-    else exists = undefined;
-  }
-  if (exists === undefined || exists === null) {
-    if (user) exists = true;
-    else {
-      const raw = JSON.stringify(d).toLowerCase();
-      exists = !/not found|not registered|no user|does not exist/.test(raw);
-    }
-  }
-  return { exists: Boolean(exists), user: user || null, raw: data };
-}
-
 export function registerUser(token, payload) {
   return request('/users/signUp', {
     method: 'POST',

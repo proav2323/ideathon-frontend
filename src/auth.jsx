@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { auth, isFirebaseConfigured, onAuthStateChanged, signOut } from './firebase.js';
-import { verifyPhoneToken, getMe, registerUser, updateMe } from './api.js';
+import { getMe, registerUser, updateMe } from './api.js';
 import { stopSpeak } from './helpers.js';
 
 const AuthCtx = createContext(null);
@@ -28,6 +28,31 @@ function roleHome(role) {
   if (role === 'buyer') return '/buyer';
   if (role === 'officer') return '/officer';
   return '/farmer';
+}
+
+// GET /users/me may send the user directly or inside a wrapper.
+function pickProfile(data) {
+  if (!data || typeof data !== 'object') return null;
+  return data.user ?? data.user_data ?? data.data ?? (data.role || data.id || data.phone ? data : null);
+}
+
+// Check the user with GET /users/me.
+// Returns the profile if the phone has an account, or null if the backend says
+// the user does not exist. Network and server errors are thrown to the caller.
+async function fetchProfile(token) {
+  try {
+    const profile = pickProfile(await getMe(token));
+    if (!profile) throw new Error('The server sent an empty profile. Please try again.');
+    return profile;
+  } catch (err) {
+    if (!err || err.name === 'TypeError') throw err;
+    if (err.status === 0 || (err.status >= 500 && err.status < 600)) throw err;
+    // A bad or expired Firebase token is a real error, not a new user.
+    if (err.status === 401 && /invalid|expired/i.test(String(err.message || ''))) throw err;
+    // Any other 4xx from /users/me means this phone has no account yet.
+    if (err.status >= 400 && err.status < 500) return null;
+    throw err;
+  }
 }
 
 export function AuthProvider({ children }) {
@@ -76,13 +101,11 @@ export function AuthProvider({ children }) {
       }
       try {
         const token = await fbUser.getIdToken();
-        const res = await verifyPhoneToken(token);
+        const profile = await fetchProfile(token);
         if (!active) return;
-        if (res.exists) {
-          let profile = res.user;
-          if (!profile) profile = await getMe(token);
+        if (profile) {
           applyProfile(profile);
-          if (profile?.phone || fbUser.phoneNumber) savePhone(profile?.phone || fbUser.phoneNumber);
+          savePhone(profile.phone || fbUser.phoneNumber || '');
         } else {
           const phone = fbUser.phoneNumber || localStorage.getItem(PHONE_KEY) || '';
           setPending({ token, phone: savePhone(phone) });
@@ -96,12 +119,11 @@ export function AuthProvider({ children }) {
     return () => { active = false; off(); };
   }, [applyProfile, savePhone]);
 
-  // Step 3 + 4: send the Firebase token to the backend and check the user.
+  // Step 3 + 4: check the user with GET /users/me.
+  // An error from /users/me means the phone has no account yet.
   const resolveToken = useCallback(async (idToken, phone) => {
-    const res = await verifyPhoneToken(idToken);
-    if (res.exists) {
-      let profile = res.user;
-      if (!profile) profile = await getMe(idToken);
+    const profile = await fetchProfile(idToken);
+    if (profile) {
       applyProfile(profile);
       if (phone) savePhone(phone);
       return { exists: true, user: profile };
