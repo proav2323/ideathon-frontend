@@ -1,0 +1,74 @@
+# CropCycle AI – Frontend
+
+React + Vite frontend for CropCycle AI, built to match the supplied UI designs and connected to the live backend at `https://ideathon-backend-7gbf.onrender.com`.
+
+## Run
+
+```bash
+npm install
+npm run dev        # http://127.0.0.1:5173
+npm run build      # production build in dist/
+npm run preview    # http://127.0.0.1:4173
+```
+
+## Environment (`.env`)
+
+Copy `.env.example` to `.env` and fill the values.
+
+| Variable | Meaning |
+| --- | --- |
+| `VITE_API_URL` | Backend base URL. Leave empty in dev: Vite proxies `/api-proxy` to the backend (no CORS needed). Set it for a deployed build, e.g. `https://ideathon-backend-7gbf.onrender.com`. |
+| `VITE_FIREBASE_API_KEY` | Firebase web app API key. |
+| `VITE_FIREBASE_AUTH_DOMAIN` | Firebase auth domain. |
+| `VITE_FIREBASE_PROJECT_ID` | Firebase project id. |
+| `VITE_FIREBASE_STORAGE_BUCKET` | Firebase storage bucket. |
+| `VITE_FIREBASE_MESSAGING_SENDER_ID` | Firebase sender id. |
+| `VITE_FIREBASE_APP_ID` | Firebase app id. |
+
+Firebase console steps: create a Web app, enable **Authentication → Sign-in method → Phone**, and add your host (for example `localhost` / your deployed domain) to **Authentication → Settings → Authorized domains**. Phone login stays disabled with a clear note until the keys are present.
+
+**Deployed backend:** the backend must allow your frontend origin in its CORS list. `http://localhost:5173` is rejected by the backend today, which is why dev uses the Vite proxy. For a deployed frontend set `VITE_API_URL` and allow its origin on the backend.
+
+## Phone auth flow
+
+1. `/login` – user enters a 10-digit mobile number. Firebase sends the OTP (invisible reCAPTCHA).
+2. User enters the 6-digit OTP. Firebase verifies it and gives an ID token.
+3. The ID token is sent to `POST /users/verify`.
+4. If the user exists, the backend returns the profile (or `GET /users/me` with `Authorization: Bearer <token>` is used). The app opens the role home: farmer → `/farmer`, buyer → `/buyer`, officer → `/officer`.
+5. If the user is new, `/register` collects name, role (farmer / buyer / officer), preferred language and village. The app calls `POST /users/signUp` with the token, then opens the role home.
+
+The phone number is saved in `localStorage` (`cc_phone`). The language choice is saved in `cc_lang`. Firebase keeps the session; on reload the token is checked again.
+
+## Pages
+
+| Route | Page |
+| --- | --- |
+| `/` | Home – hero, weather card, latest/sample scan, buyer rates, outbreak preview, 5-day spore forecast, irrigation planner, audio advisories |
+| `/login`, `/register` | Firebase phone login and profile creation |
+| `/scan`, `/scan/:id` | AI diagnosis upload, result, treatment steps, residue fate, PDF print, residue routing |
+| `/market` | Residue market: sell residue to buyers, contaminated-lot blocking, list residue, schedule pickup; `?mode=buy` shows the buyer marketplace |
+| `/outbreak-map` | Public outbreak map and advisories |
+| `/officer` | Officer HQ: telemetry, outlet map, clusters, broadcast advisory, alerts, supply chain, directory |
+| `/farmer` | Farmer hub: Scan, My Residue, Offers (buyer matches), Alerts |
+| `/buyer` | Buyer portal: Marketplace, My Offers, Profile |
+
+UI text is available in English, Hindi, Punjabi and Dogri (Dogri in Devanagari). Scanned diagnosis content comes from the backend in all four languages.
+
+## Backend endpoints used
+
+- Auth: `POST /users/verify`, `POST /users/signUp`, `GET /users/me`, `PATCH /users/me`
+- Farms: `POST /farms/add`, `GET /farms/`, `GET /farms/all`
+- Diagnosis: `POST /diagnosis/upload` (multipart `file`, `crop_type`, `latitude`, `longitude`, `village`, `language`, `farm_id`), `GET /diagnosis`, `GET /diagnosis/{id}`
+- Residues: `POST /residues/create`, `GET /residues`, `GET /residues/{id}`, `GET /residues/{id}/matches`, `POST /residues/{id}/request`
+- Buyers: `GET /buyers`, `GET /buyers/nearby`, `POST /buyers/create`, `GET /buyers/{id}/requests`, `PATCH /buyers/requests/{match_id}`
+- Officer: `GET /officer/stats`, `GET /officer/clusters`, `GET /officer/outbreaks`, `POST /officer/advisories`, `GET /advisories`
+- Weather: `GET /weather`, `GET /weather/predictions`, `GET /weather/todayPrediction`
+
+The irrigation planner is a small local rule that uses the live 7-day weather forecast; the backend has no irrigation endpoint.
+
+## Notes
+
+- No AI or database code lives in the frontend. All crop detection, residue rules, matching and advisories come from the backend.
+- The officer map is drawn with local SVG so it works offline and needs no map tiles.
+- PWA: `public/manifest.webmanifest` and `public/sw.js`. The service worker is registered only in a production build.
+- Audio uses the browser Speech Synthesis API. PDF reports use the browser print dialog with a print-only report layout.
