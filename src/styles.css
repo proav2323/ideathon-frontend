@@ -297,6 +297,9 @@ h1, h2, h3, h4, p { margin-top: 0; }
 .empty-box--dark { background: rgba(13, 20, 15, 0.6); color: #e7e4d7; border-color: rgba(255, 255, 255, 0.2); }
 .loader-card, .page-loader { display: flex; align-items: center; justify-content: center; gap: 10px; padding: 40px; font-size: 14px; color: #4b5248; }
 .page-loader { min-height: 60vh; background: var(--cream); }
+.page-loader--col { flex-direction: column; text-align: center; min-height: 100vh; }
+.page-loader--col p { margin: 0; }
+.page-loader-detail { font-size: 13px; color: #6b7265; max-width: 420px; }
 .spinner { width: 18px; height: 18px; border: 2px solid rgba(127, 127, 110, 0.3); border-top-color: var(--amber); border-radius: 50%; display: inline-block; animation: spin 0.8s linear infinite; }
 .spinner--dark { border-color: rgba(0, 0, 0, 0.15); border-top-color: var(--green-700); }
 @keyframes spin { to { transform: rotate(360deg); } }

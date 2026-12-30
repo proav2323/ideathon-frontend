@@ -10,12 +10,33 @@ import Officer from './pages/Officer.jsx';
 import FarmerPortal from './pages/FarmerPortal.jsx';
 import BuyerPortal from './pages/BuyerPortal.jsx';
 import NotFound from './pages/NotFound.jsx';
+import { useAuth } from './auth.jsx';
 
 export default function App() {
   const { pathname } = useLocation();
+  const { ready, authError, retrySession } = useAuth();
   useEffect(() => {
     window.scrollTo(0, 0);
   }, [pathname]);
+
+  // Wait for Firebase Auth and the backend (verify + /users/me) before any page shows.
+  if (!ready) {
+    return (
+      <div className="page-loader" role="status" aria-live="polite">
+        <span className="spinner" /> Checking your sign-in...
+      </div>
+    );
+  }
+
+  if (authError) {
+    return (
+      <div className="page-loader page-loader--col" role="alert">
+        <p>Could not check your sign-in.</p>
+        <p className="page-loader-detail">{authError}</p>
+        <button type="button" className="btn btn-amber" onClick={retrySession}>Try again</button>
+      </div>
+    );
+  }
 
   return (
     <Routes>

@@ -93,6 +93,7 @@ async function fetchProfile(token) {
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [ready, setReady] = useState(false);
+  const [authError, setAuthError] = useState('');
   const [pending, setPending] = useState(null); // { token, phone } while a new user fills the profile
   const [lang, setLangState] = useState(() => localStorage.getItem(LANG_KEY) || 'en');
 
@@ -118,6 +119,34 @@ export function AuthProvider({ children }) {
     return profile;
   }, [applyProfile]);
 
+  // Check the Firebase user: get a token, call /users/verify for the phone,
+  // then call /users/me to see if the user has an account.
+  const checkSession = useCallback(async (fbUser, forceToken = false) => {
+    try {
+      const token = await fbUser.getIdToken(forceToken);
+      const { phone, profile } = await loadSession(token, fbUser.phoneNumber || '');
+      if (profile) {
+        applyProfile(profile.phone ? profile : { ...profile, phone });
+      } else {
+        setPending({ token, phone });
+      }
+      setAuthError('');
+    } catch (err) {
+      console.warn('Session check failed:', err?.message);
+      setAuthError(err?.message || 'Could not check your sign-in. Please try again.');
+    }
+  }, [applyProfile, loadSession]);
+
+  // Try the check again after a network or server error.
+  const retrySession = useCallback(async () => {
+    setReady(false);
+    setAuthError('');
+    if (auth?.currentUser) {
+      await checkSession(auth.currentUser, true);
+    }
+    setReady(true);
+  }, [checkSession]);
+
   useEffect(() => {
     let active = true;
     if (!isFirebaseConfigured || !auth) {
@@ -129,27 +158,17 @@ export function AuthProvider({ children }) {
       if (!fbUser) {
         setUser(null);
         setPending(null);
+        setAuthError('');
         setReady(true);
         return;
       }
-      try {
-        // Get a fresh Firebase token on startup.
-        const token = await fbUser.getIdToken();
-        const { phone, profile } = await loadSession(token, fbUser.phoneNumber || '');
-        if (!active) return;
-        if (profile) {
-          applyProfile(profile.phone ? profile : { ...profile, phone });
-        } else {
-          setPending({ token, phone });
-        }
-      } catch (err) {
-        console.warn('Session check failed:', err.message);
-      } finally {
-        if (active) setReady(true);
-      }
+      // Stay in the loading state until the token and the backend answer arrive.
+      setReady(false);
+      await checkSession(fbUser);
+      if (active) setReady(true);
     });
     return () => { active = false; off(); };
-  }, [applyProfile, loadSession]);
+  }, [checkSession]);
 
   // After OTP: verify the token, read the phone number, then check /users/me.
   // No profile yet means the phone has no account, so the user signs up.
@@ -237,6 +256,8 @@ export function AuthProvider({ children }) {
     () => ({
       user,
       ready,
+      authError,
+      retrySession,
       pending,
       lang,
       setLang,
@@ -251,7 +272,7 @@ export function AuthProvider({ children }) {
       configured: isFirebaseConfigured,
       clearPending: () => setPending(null),
     }),
-    [user, ready, pending, lang, setLang, resolveToken, completeRegistration, logout, getToken, refreshUser, updateUser]
+    [user, ready, authError, retrySession, pending, lang, setLang, resolveToken, completeRegistration, logout, getToken, refreshUser, updateUser]
   );
 
   return <AuthCtx.Provider value={value}>{children}</AuthCtx.Provider>;
