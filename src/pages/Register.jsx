@@ -6,18 +6,16 @@ import { useAuth, roleHome, formatPhone } from '../auth.jsx';
 import { LANGS, makeT } from '../i18n.js';
 import { VILLAGES } from '../data.js';
 
-const ROLES = [
-  { id: 'farmer', icon: 'leaf', titleKey: 'role_farmer', descKey: 'role_farmer_desc', homeKey: 'role_farmer_home' },
-  { id: 'buyer', icon: 'market', titleKey: 'role_buyer', descKey: 'role_buyer_desc', homeKey: 'role_buyer_home' },
-  { id: 'officer', icon: 'shield', titleKey: 'role_officer', descKey: 'role_officer_desc', homeKey: 'role_officer_home' },
-];
+// New sign-ups are always farmer accounts. Buyers and officers are made by the district admin.
+const SIGNUP_ROLE = 'farmer';
+const SIGNUP_NOTE =
+  'New accounts are registered as Farmer accounts by default. Officer and Residue Buyer accounts are created by your district administrator.';
 
 export default function Register() {
   const { lang, setLang, user, ready, pending, completeRegistration, clearPending, logout } = useAuth();
   const t = makeT(lang);
   const navigate = useNavigate();
   const [name, setName] = useState('');
-  const [role, setRole] = useState('farmer');
   const [language, setLanguage] = useState(lang || 'en');
   const [village, setVillage] = useState('');
   const [error, setError] = useState('');
@@ -54,11 +52,11 @@ export default function Register() {
       setLang(language);
       const profile = await completeRegistration({
         name: name.trim(),
-        role,
+        role: SIGNUP_ROLE,
         language,
         village: village || null,
       });
-      navigate(roleHome(profile?.role || role), { replace: true });
+      navigate(roleHome(profile?.role || SIGNUP_ROLE), { replace: true });
     } catch (err) {
       setError(err?.message || 'Could not create the account. Please try again.');
     } finally {
@@ -100,27 +98,6 @@ export default function Register() {
             autoFocus
           />
 
-          <div className="field-label">{t('select_role')}</div>
-          <div className="role-list" role="radiogroup">
-            {ROLES.map((r) => (
-              <button
-                key={r.id}
-                type="button"
-                role="radio"
-                aria-checked={role === r.id}
-                className={`role-option ${role === r.id ? 'is-active' : ''}`}
-                onClick={() => setRole(r.id)}
-              >
-                <span className="role-icon"><Icon name={r.icon} size={19} /></span>
-                <span className="role-text">
-                  <strong>{t(r.titleKey)}</strong>
-                  <small>{t(r.descKey)}</small>
-                </span>
-                <span className="role-home">{t(r.homeKey)}</span>
-              </button>
-            ))}
-          </div>
-
           <div className="field-label">{t('pref_lang')}</div>
           <div className="lang-grid">
             {LANGS.map((l) => (
@@ -146,6 +123,10 @@ export default function Register() {
               </optgroup>
             ))}
           </select>
+
+          <div className="auth-note auth-note--ok" role="note">
+            <strong>{SIGNUP_NOTE}</strong>
+          </div>
 
           {error && <div className="form-error"><Icon name="alert" size={15} /> {error}</div>}
 

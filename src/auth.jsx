@@ -139,7 +139,8 @@ export function AuthProvider({ children }) {
     if (!token && auth?.currentUser) token = await auth.currentUser.getIdToken();
     if (!token) throw new Error('Your verification expired. Please request a new OTP.');
     const phone = pending?.phone || (auth?.currentUser?.phoneNumber ? cleanPhone(auth.currentUser.phoneNumber) : '');
-    const res = await registerUser(token, { ...payload, phone });
+    // New accounts always sign up as farmers. Buyers and officers are made by the district admin.
+    const res = await registerUser(token, { ...payload, role: 'farmer', phone });
     // The backend may send the new user directly, inside `user`, or only a message.
     let profile = null;
     if (res && typeof res === 'object') {
@@ -152,8 +153,8 @@ export function AuthProvider({ children }) {
         profile = null;
       }
     }
-    const merged = { ...payload, phone, ...(profile || {}) };
-    if (!merged.role) merged.role = payload.role || 'farmer';
+    const merged = { ...payload, role: 'farmer', phone, ...(profile || {}) };
+    if (!merged.role) merged.role = 'farmer';
     if (!merged.phone) merged.phone = phone;
     applyProfile(merged);
     if (phone) savePhone(phone);
