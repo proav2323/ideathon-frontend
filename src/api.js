@@ -1,11 +1,19 @@
 // Thin API layer for the CropCycle AI backend.
 // Endpoints follow the backend OpenAPI contract (v1.1.0).
 
-const PROD_BACKEND = 'https://ideathon-backend-7gbf.onrender.com';
+// The backend sends CORS headers only for its own origin, so the browser never
+// calls it directly. In dev and preview, Vite forwards /api-proxy to the
+// backend. Set VITE_API_URL only when you host the frontend behind a proxy.
+export const API_BASE = (import.meta.env.VITE_API_URL || '/api-proxy').replace(/\/$/, '');
 
-export const API_BASE = (
-  import.meta.env.VITE_API_URL || (import.meta.env.DEV ? '/api-proxy' : PROD_BACKEND)
-).replace(/\/$/, '');
+// Some list endpoints return a plain array, others wrap it in an object.
+export function asList(data, keys = []) {
+  if (Array.isArray(data)) return data;
+  if (data && typeof data === 'object') {
+    for (const k of keys) if (Array.isArray(data[k])) return data[k];
+  }
+  return [];
+}
 
 export class ApiError extends Error {
   constructor(message, status = 0, data = null) {
@@ -70,8 +78,9 @@ export async function verifyPhoneToken(token) {
     throw err;
   }
   const d = data && typeof data === 'object' ? data : {};
+  const flatUser = d.role && (d.phone || d.name) ? d : null;
   const user =
-    d.user ?? d.user_data ?? d.data?.user ?? (d.id ? d : d.data?.id ? d.data : null);
+    d.user ?? d.user_data ?? d.data?.user ?? (d.id ? d : d.data?.id ? d.data : null) ?? flatUser;
   let exists =
     d.exists ?? d.registered ?? d.is_registered ?? d.found ?? d.has_account ?? d.user_exists ?? d.status;
   if (typeof exists === 'string') {
@@ -117,7 +126,7 @@ export function addFarm(token, farm) {
   return request('/farms/add', { method: 'POST', token, body: farm });
 }
 export function getMyFarms(token) {
-  return request('/farms/', { token });
+  return request('/farms/', { token }).then((d) => asList(d, ['farms', 'items', 'results']));
 }
 export function getAllFarms({ village, crop_type } = {}) {
   const q = new URLSearchParams();
@@ -146,7 +155,7 @@ export function listDiagnoses(token, { limit = 20, health_status, crop_type } = 
   q.set('limit', String(limit));
   if (health_status) q.set('health_status', health_status);
   if (crop_type) q.set('crop_type', crop_type);
-  return request(`/diagnosis?${q.toString()}`, { token });
+  return request(`/diagnosis?${q.toString()}`, { token }).then((d) => asList(d, ['diagnoses', 'scans', 'items', 'results']));
 }
 
 export function getDiagnosis(id) {
@@ -164,7 +173,7 @@ export function listResidues({ crop_type, health_status, include_past = false } 
   if (crop_type) q.set('crop_type', crop_type);
   if (health_status) q.set('health_status', health_status);
   q.set('include_past', include_past ? 'true' : 'false');
-  return request(`/residues?${q.toString()}`);
+  return request(`/residues?${q.toString()}`).then((d) => asList(d, ['residues', 'items', 'results']));
 }
 
 export function getResidue(id) {
@@ -175,7 +184,9 @@ export function matchBuyers(residueId, max_distance_km) {
   const q = new URLSearchParams();
   if (max_distance_km != null) q.set('max_distance_km', String(max_distance_km));
   const s = q.toString();
-  return request(`/residues/${encodeURIComponent(residueId)}/matches${s ? `?${s}` : ''}`);
+  return request(`/residues/${encodeURIComponent(residueId)}/matches${s ? `?${s}` : ''}`).then((d) =>
+    asList(d, ['matches', 'buyers', 'results', 'items'])
+  );
 }
 
 export function requestPickup(residueId, payload) {
@@ -190,7 +201,7 @@ export function listBuyers({ crop_type, buyer_type, health_status } = {}) {
   if (buyer_type) q.set('buyer_type', buyer_type);
   if (health_status) q.set('health_status', health_status);
   const s = q.toString();
-  return request(`/buyers${s ? `?${s}` : ''}`);
+  return request(`/buyers${s ? `?${s}` : ''}`).then((d) => asList(d, ['buyers', 'items', 'results']));
 }
 
 export function nearbyBuyers({ latitude, longitude, radius_km = 60, crop_type, health_status } = {}) {
@@ -200,7 +211,7 @@ export function nearbyBuyers({ latitude, longitude, radius_km = 60, crop_type, h
   q.set('radius_km', String(radius_km));
   if (crop_type) q.set('crop_type', crop_type);
   if (health_status) q.set('health_status', health_status);
-  return request(`/buyers/nearby?${q.toString()}`);
+  return request(`/buyers/nearby?${q.toString()}`).then((d) => asList(d, ['buyers', 'items', 'results']));
 }
 
 export function createBuyer(payload) {
@@ -208,7 +219,9 @@ export function createBuyer(payload) {
 }
 
 export function getBuyerRequests(buyerId) {
-  return request(`/buyers/${encodeURIComponent(buyerId)}/requests`);
+  return request(`/buyers/${encodeURIComponent(buyerId)}/requests`).then((d) =>
+    asList(d, ['requests', 'matches', 'items', 'results'])
+  );
 }
 
 export function updateMatchStatus(matchId, status) {
@@ -249,7 +262,7 @@ export function getAdvisories({ latitude, longitude, radius_km, crop_type } = {}
   if (radius_km != null) q.set('radius_km', String(radius_km));
   if (crop_type) q.set('crop_type', crop_type);
   const s = q.toString();
-  return request(`/advisories${s ? `?${s}` : ''}`);
+  return request(`/advisories${s ? `?${s}` : ''}`).then((d) => asList(d, ['advisories', 'items', 'results']));
 }
 
 /* ---------------- Weather ---------------- */
@@ -323,17 +336,22 @@ export function normalizeClusters(clustersData, outbreaksData) {
   const out = [];
   const clusters = clustersData?.clusters || (Array.isArray(clustersData) ? clustersData : []);
   for (const c of clusters) {
-    const lat = c.latitude ?? c.lat ?? c.center_latitude ?? c.center?.lat ?? c.centroid?.latitude;
-    const lng = c.longitude ?? c.lng ?? c.lon ?? c.center_longitude ?? c.center?.lng ?? c.centroid?.longitude;
+    const lat = c.latitude ?? c.lat ?? c.center_latitude ?? c.center_lat ?? c.center?.lat ?? c.center?.latitude ?? c.centroid?.latitude ?? c.centroid?.lat;
+    const lng = c.longitude ?? c.lng ?? c.lon ?? c.center_longitude ?? c.center_lng ?? c.center?.lng ?? c.center?.lon ?? c.center?.longitude ?? c.centroid?.longitude ?? c.centroid?.lng;
     if (lat == null || lng == null) continue;
+    const villages = Array.isArray(c.villages)
+      ? c.villages.map((v) => (typeof v === 'string' ? v : v?.name || v?.village || '')).filter(Boolean)
+      : null;
     out.push({
       id: c.id ?? `${lat}-${lng}`,
       lat: Number(lat),
       lng: Number(lng),
-      village: c.village ?? c.village_name ?? c.name ?? c.location ?? 'Village cluster',
-      cases: Number(c.case_count ?? c.cases ?? c.count ?? c.total_cases ?? c.scans ?? c.point_count ?? c.points ?? 1),
-      issue: c.primary_issue ?? c.issue_name ?? c.disease ?? c.diagnosis_type ?? c.issue ?? 'Crop issue',
-      severity: String(c.severity ?? c.max_severity ?? c.risk_level ?? 'medium').toLowerCase(),
+      village:
+        c.village ?? c.village_name ?? c.name ?? c.location ?? c.primary_village ??
+        (villages && villages.length ? villages.join(', ') : 'Village cluster'),
+      cases: Number(c.case_count ?? c.cases ?? c.count ?? c.total_cases ?? c.scans ?? c.point_count ?? c.points ?? c.affected_count ?? 1),
+      issue: c.dominant_issue ?? c.primary_issue ?? c.issue_name ?? c.disease ?? c.diagnosis_type ?? c.issue ?? 'Crop issue',
+      severity: String(c.spread_risk ?? c.severity ?? c.max_severity ?? c.risk_level ?? 'medium').toLowerCase(),
       radiusKm: c.radius_km ?? clustersData?.radius_km ?? 5,
     });
   }

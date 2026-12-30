@@ -19,7 +19,7 @@ function firebaseError(err, t) {
 }
 
 export default function Login() {
-  const { lang, user, pending, resolveToken, configured } = useAuth();
+  const { lang, user, pending, resolveToken, configured, ready } = useAuth();
   const t = makeT(lang);
   const navigate = useNavigate();
   const location = useLocation();
@@ -40,6 +40,13 @@ export default function Login() {
     }
   }, []);
 
+  if (!ready) {
+    return (
+      <div className="page-loader">
+        <span className="spinner" /> Loading...
+      </div>
+    );
+  }
   if (user) return <Navigate to={roleHome(user.role)} replace />;
 
   function getVerifier() {

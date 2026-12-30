@@ -13,11 +13,11 @@ npm run preview    # http://127.0.0.1:4173
 
 ## Environment (`.env`)
 
-Copy `.env.example` to `.env` and fill the values.
+Copy `.env.example` to `.env` and fill the Firebase values. The Firebase config must belong to the same Firebase project as the backend.
 
 | Variable | Meaning |
 | --- | --- |
-| `VITE_API_URL` | Backend base URL. Leave empty in dev: Vite proxies `/api-proxy` to the backend (no CORS needed). Set it for a deployed build, e.g. `https://ideathon-backend-7gbf.onrender.com`. |
+| `VITE_API_URL` | Backend base URL. Leave empty in dev and preview: the app calls `/api-proxy` and Vite forwards it to `https://ideathon-backend-7gbf.onrender.com` (no CORS needed). Set it only if the build runs behind your own proxy on the backend origin. |
 | `VITE_FIREBASE_API_KEY` | Firebase web app API key. |
 | `VITE_FIREBASE_AUTH_DOMAIN` | Firebase auth domain. |
 | `VITE_FIREBASE_PROJECT_ID` | Firebase project id. |
@@ -27,7 +27,7 @@ Copy `.env.example` to `.env` and fill the values.
 
 Firebase console steps: create a Web app, enable **Authentication → Sign-in method → Phone**, and add your host (for example `localhost` / your deployed domain) to **Authentication → Settings → Authorized domains**. Phone login stays disabled with a clear note until the keys are present.
 
-**Deployed backend:** the backend must allow your frontend origin in its CORS list. `http://localhost:5173` is rejected by the backend today, which is why dev uses the Vite proxy. For a deployed frontend set `VITE_API_URL` and allow its origin on the backend.
+**CORS:** the backend rejects cross-origin browser calls from any other origin (`Disallowed CORS origin`), so the browser must never call it directly. `npm run dev` and `npm run preview` use the Vite proxy at `/api-proxy`. For a public deployment, either forward `/api-proxy/*` to the backend in your host config (for example Vercel rewrites or Netlify redirects) and keep `VITE_API_URL` empty, or ask the backend owner to allow your frontend origin and set `VITE_API_URL=https://ideathon-backend-7gbf.onrender.com`.
 
 ## Phone auth flow
 

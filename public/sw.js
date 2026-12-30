@@ -1,4 +1,4 @@
-const CACHE = 'cropcycle-v2';
+const CACHE = 'cropcycle-v3';
 const SHELL = ['/', '/index.html', '/manifest.webmanifest'];
 
 self.addEventListener('install', (event) => {
@@ -16,6 +16,8 @@ self.addEventListener('fetch', (event) => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
+  // Never cache API calls (the Vite proxy forwards them to the backend).
+  if (url.pathname.startsWith('/api-proxy')) return;
 
   if (req.mode === 'navigate') {
     event.respondWith(

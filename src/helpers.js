@@ -107,7 +107,7 @@ export function severityKey(s) {
 
 // Frontend-only irrigation planner. It uses the live 7-day weather forecast.
 // No AI and no database call: a simple water-balance rule.
-const CROP_NEED_MM = { wheat: 4.2, rice: 6.5, potato: 5.0, tomato: 4.8, weed: 2.0 };
+const CROP_NEED_MM = { wheat: 4.2, paddy: 6.5, rice: 6.5, maize: 4.8, potato: 5.0, tomato: 4.8, sugarcane: 5.5 };
 const SOIL_FACTOR = { sandy: 1.2, loam: 1.0, clay: 0.88 };
 const SOIL_INTERVAL = { sandy: 4, loam: 6, clay: 8 };
 

@@ -196,7 +196,7 @@ export default function Scanner({ id, embedded = false }) {
       const res = await uploadDiagnosis(token, {
         file,
         farm_id: farmId || undefined,
-        crop_type: crop,
+        crop_type: crop || undefined,
         latitude: coords.lat,
         longitude: coords.lng,
         village: village || undefined,
@@ -236,7 +236,7 @@ export default function Scanner({ id, embedded = false }) {
       const payload = {
         farm_id: farmId,
         diagnosis_id: dx.id || null,
-        crop_type: dx.crop_type || (crop === 'weed' ? 'weed' : crop),
+        crop_type: dx.crop_type || crop || 'wheat',
         quantity_kg: Math.max(1, Number(qty) || 1) * 100,
         health_status: clean ? 'clean' : 'contaminated',
         availability_date: availDate || isoDate(7),

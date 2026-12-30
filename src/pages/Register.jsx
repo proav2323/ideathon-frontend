@@ -13,7 +13,7 @@ const ROLES = [
 ];
 
 export default function Register() {
-  const { lang, setLang, user, pending, completeRegistration, clearPending, logout } = useAuth();
+  const { lang, setLang, user, ready, pending, completeRegistration, clearPending, logout } = useAuth();
   const t = makeT(lang);
   const navigate = useNavigate();
   const [name, setName] = useState('');
@@ -32,6 +32,13 @@ export default function Register() {
     return [...map.entries()];
   }, []);
 
+  if (!ready) {
+    return (
+      <div className="page-loader">
+        <span className="spinner" /> Loading...
+      </div>
+    );
+  }
   if (user) return <Navigate to={roleHome(user.role)} replace />;
   if (!pending) return <Navigate to="/login" replace />;
 

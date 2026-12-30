@@ -1,11 +1,15 @@
 // Static options used by the UI. Live data comes from the backend API.
 
+// Crop ids must match the backend list:
+// maize, paddy, potato, rice, sugarcane, tomato, wheat.
 export const CROPS = [
   { id: 'wheat', name: { en: 'Wheat', hi: 'गेहूँ', pa: 'ਕਣਕ', do: 'गेहूं' } },
-  { id: 'rice', name: { en: 'Rice (Paddy)', hi: 'धान', pa: 'ਝੋਨਾ', do: 'झोना' } },
+  { id: 'paddy', name: { en: 'Paddy', hi: 'धान', pa: 'ਝੋਨਾ', do: 'झोना' } },
+  { id: 'rice', name: { en: 'Rice', hi: 'चावल', pa: 'ਚੌਲ', do: 'चावल' } },
+  { id: 'maize', name: { en: 'Maize', hi: 'मक्का', pa: 'ਮੱਕੀ', do: 'मक्की' } },
   { id: 'potato', name: { en: 'Potato', hi: 'आलू', pa: 'ਆਲੂ', do: 'आलू' } },
   { id: 'tomato', name: { en: 'Tomato', hi: 'टमाटर', pa: 'ਟਮਾਟਰ', do: 'टमाटर' } },
-  { id: 'weed', name: { en: 'Unknown weed', hi: 'अज्ञात खरपतवार', pa: 'ਅਣਜਾਣ ਨਦੀਨ', do: 'अणजाण नदीन' } },
+  { id: 'sugarcane', name: { en: 'Sugarcane', hi: 'गन्ना', pa: 'ਗੰਨਾ', do: 'गन्ना' } },
 ];
 
 export const CROP_NAME = (id, lang = 'en') => {
@@ -51,13 +55,16 @@ export const SOILS = [
   { id: 'clay', key: 'soil_clay' },
 ];
 
+// Buyer types must match the backend list:
+// cattle_feed, paper_mill, packaging, mushroom_substrate, compost, biogas, biomass_power.
 export const BUYER_TYPES = [
   { id: 'biogas', name: 'Biogas', icon: 'bolt' },
   { id: 'compost', name: 'Compost', icon: 'recycle' },
-  { id: 'paper_mill', name: 'Paper Mills', icon: 'doc' },
-  { id: 'mushroom', name: 'Mushroom', icon: 'leaf' },
+  { id: 'biomass_power', name: 'Biomass Power', icon: 'bolt' },
+  { id: 'paper_mill', name: 'Paper Mill', icon: 'doc' },
+  { id: 'packaging', name: 'Packaging', icon: 'doc' },
+  { id: 'mushroom_substrate', name: 'Mushroom Substrate', icon: 'leaf' },
   { id: 'cattle_feed', name: 'Cattle Feed', icon: 'leaf' },
-  { id: 'market', name: 'Market', icon: 'leaf' },
   { id: 'any', name: 'Any', icon: 'leaf' },
 ];
 
@@ -66,7 +73,9 @@ export const buyerTypeLabel = (t) => {
   const s = String(t).replace(/_/g, ' ').trim();
   const map = {
     biogas: 'Biogas', compost: 'Compost', paper: 'Paper Mill', paper_mill: 'Paper Mill', papermill: 'Paper Mill',
-    mushroom: 'Mushroom', cattle_feed: 'Cattle Feed', feed: 'Cattle Feed', market: 'Market', any: 'Any',
+    packaging: 'Packaging', biomass_power: 'Biomass Power', biomass: 'Biomass Power',
+    mushroom: 'Mushroom Substrate', mushroom_substrate: 'Mushroom Substrate',
+    cattle_feed: 'Cattle Feed', feed: 'Cattle Feed', market: 'Market', any: 'Any',
   };
   return map[s.toLowerCase()] || s.charAt(0).toUpperCase() + s.slice(1);
 };
