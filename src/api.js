@@ -135,15 +135,49 @@ export function listDiagnoses(token, { limit = 20, health_status, crop_type } = 
   return request(`/diagnosis?${q.toString()}`, { token }).then((d) => asList(d, ['diagnoses', 'scans', 'items', 'results']));
 }
 
-// GET /diagnosis returns scans from all users. Keep only the scans of the
-// signed-in user, matched on the user_id column of the diagnosis row.
-export function listMyDiagnoses(token, userId, { limit = 20, health_status, crop_type } = {}) {
-  if (!token || userId == null || userId === '') return Promise.resolve([]);
-  return listDiagnoses(token, { limit: 200, health_status, crop_type }).then((list) =>
-    list
-      .filter((d) => d && d.user_id != null && String(d.user_id) === String(userId))
-      .slice(0, limit)
+// GET /diagnosis/history/{farm_id} returns the scans of one farm.
+export function getFarmHistory(farmId) {
+  return request(`/diagnosis/history/${encodeURIComponent(farmId)}`).then((d) =>
+    asList(d, ['diagnoses', 'history', 'scans', 'items', 'results'])
   );
+}
+
+// Recent scans of the signed-in user only.
+// Source 1: the history route of each farm that belongs to the user.
+// Source 2: GET /diagnosis, filtered on the user_id column of the scan row.
+// Both lists are merged, without duplicates, newest first.
+export async function listMyDiagnoses(token, userId, { limit = 20, health_status, crop_type } = {}) {
+  if (!token || userId == null || userId === '') return [];
+  const mine = String(userId);
+  const [farmsRes, listRes] = await Promise.allSettled([
+    getMyFarms(token),
+    listDiagnoses(token, { limit: 200, health_status, crop_type }),
+  ]);
+  const farms = farmsRes.status === 'fulfilled' ? farmsRes.value.slice(0, 12) : [];
+  const histRes = await Promise.allSettled(farms.map((f) => getFarmHistory(f.id)));
+  const byId = new Map();
+  for (const r of histRes) {
+    if (r.status !== 'fulfilled' || !Array.isArray(r.value)) continue;
+    for (const d of r.value) {
+      if (!d) continue;
+      // The farm belongs to the user. A row with a user_id must match it.
+      if (d.user_id != null && String(d.user_id) !== mine) continue;
+      byId.set(d.id ?? `${d.farm_id}-${d.created_at}`, d);
+    }
+  }
+  if (listRes.status === 'fulfilled' && Array.isArray(listRes.value)) {
+    for (const d of listRes.value) {
+      if (!d || d.user_id == null) continue;
+      if (String(d.user_id) !== mine) continue;
+      const key = d.id ?? `${d.farm_id}-${d.created_at}`;
+      if (!byId.has(key)) byId.set(key, d);
+    }
+  }
+  return [...byId.values()]
+    .filter((d) => !health_status || String(d.health_status || '').toLowerCase() === String(health_status).toLowerCase())
+    .filter((d) => !crop_type || String(d.crop_type || '').toLowerCase() === String(crop_type).toLowerCase())
+    .sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0))
+    .slice(0, limit);
 }
 
 export function getDiagnosis(id) {
