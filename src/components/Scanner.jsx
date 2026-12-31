@@ -9,7 +9,7 @@ import { useAuth } from '../auth.jsx';
 import { makeT } from '../i18n.js';
 import { CROPS, CROP_NAME, VILLAGES, villageByName, DEFAULT_LOCATION } from '../data.js';
 import {
-  uploadDiagnosis, getDiagnosis, listDiagnoses, getMyFarms, addFarm, createResidue, mediaUrl,
+  uploadDiagnosis, getDiagnosis, listMyDiagnoses, getMyFarms, addFarm, createResidue, mediaUrl,
 } from '../api.js';
 import { shrinkPhoto, speak, stopSpeak, formatDateShort, num } from '../helpers.js';
 
@@ -97,7 +97,7 @@ export default function Scanner({ id, embedded = false }) {
     getToken()
       .then((token) => {
         if (!token) return null;
-        return Promise.allSettled([listDiagnoses(token, { limit: 8 }), getMyFarms(token)]);
+        return Promise.allSettled([listMyDiagnoses(token, user.id, { limit: 8 }), getMyFarms(token)]);
       })
       .then((res) => {
         if (!on || !res || ticket !== loadUserData.current) return;

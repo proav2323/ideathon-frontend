@@ -9,7 +9,7 @@ import {
 import { useAuth } from '../auth.jsx';
 import { makeT } from '../i18n.js';
 import { CROPS, CROP_NAME, SOILS, DEFAULT_LOCATION, villageByName } from '../data.js';
-import { getWeather, getTodayPrediction, getAdvisories, listDiagnoses, pickLang } from '../api.js';
+import { getWeather, getTodayPrediction, getAdvisories, listMyDiagnoses, pickLang } from '../api.js';
 import { speak, stopSpeak, num, planIrrigation } from '../helpers.js';
 
 function riskKey(level) {
@@ -61,7 +61,7 @@ export default function Home() {
     }
     let on = true;
     getToken()
-      .then((token) => token && listDiagnoses(token, { limit: 1 }))
+      .then((token) => token && listMyDiagnoses(token, user.id, { limit: 1 }))
       .then((list) => {
         if (on && Array.isArray(list) && list.length) setLatest(list[0]);
       })

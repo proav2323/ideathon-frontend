@@ -7,7 +7,7 @@ import { useAuth } from '../auth.jsx';
 import { makeT } from '../i18n.js';
 import { CROPS, CROP_NAME, VILLAGES, villageByName, DEFAULT_LOCATION, buyerTypeLabel } from '../data.js';
 import {
-  getMyFarms, addFarm, listResidues, listDiagnoses, createResidue, matchBuyers,
+  getMyFarms, addFarm, listResidues, listMyDiagnoses, createResidue, matchBuyers,
   getAdvisories, getTodayPrediction, getClusters, getOutbreaks, normalizeClusters,
 } from '../api.js';
 import { inr, num, formatDate, formatDateShort, titleCase } from '../helpers.js';
@@ -61,7 +61,7 @@ export default function FarmerPortal() {
       const [farmsRes, residuesRes, diagRes] = await Promise.allSettled([
         getMyFarms(token),
         listResidues({ include_past: true }),
-        listDiagnoses(token, { limit: 10 }),
+        listMyDiagnoses(token, user.id, { limit: 10 }),
       ]);
       const fl = farmsRes.status === 'fulfilled' && Array.isArray(farmsRes.value) ? farmsRes.value : [];
       setFarms(fl);

@@ -135,6 +135,17 @@ export function listDiagnoses(token, { limit = 20, health_status, crop_type } = 
   return request(`/diagnosis?${q.toString()}`, { token }).then((d) => asList(d, ['diagnoses', 'scans', 'items', 'results']));
 }
 
+// GET /diagnosis returns scans from all users. Keep only the scans of the
+// signed-in user, matched on the user_id column of the diagnosis row.
+export function listMyDiagnoses(token, userId, { limit = 20, health_status, crop_type } = {}) {
+  if (!token || userId == null || userId === '') return Promise.resolve([]);
+  return listDiagnoses(token, { limit: 200, health_status, crop_type }).then((list) =>
+    list
+      .filter((d) => d && d.user_id != null && String(d.user_id) === String(userId))
+      .slice(0, limit)
+  );
+}
+
 export function getDiagnosis(id) {
   return request(`/diagnosis/${encodeURIComponent(id)}`);
 }
